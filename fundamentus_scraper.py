@@ -87,6 +87,8 @@ COLUNAS_UTEIS = {
 # que têm EBIT operacional real). Se uma seguradora estiver em prejuízo (P/L < 0,
 # ex.: IRBR3), ela acaba barrada em buscar_dados_ticker — o que é o correto para
 # um modelo pensado para lucro positivo e crescente.
+RAZAO_HOLDING = 10.0  # lucro >= 10x o EBIT => holding, avalia pelo lucro
+
 TICKERS_FORCA_LUCRO = {
     "PSSA3",  # Porto Seguro
     "BBSE3",  # BB Seguridade
@@ -128,6 +130,9 @@ def _processar_tabela(df: pd.DataFrame) -> pd.DataFrame:
     p_ebit = df["p_ebit"]
     p_l = df["p_l"] if "p_l" in df.columns else pd.Series(float("nan"), index=df.index)
     forca_lucro = df["ticker"].astype(str).str.upper().isin(TICKERS_FORCA_LUCRO)
+    # Holdings (ex.: Itaúsa): o lucro vem das participações (equivalência), não do
+    # EBIT, que fica quase zero. Lucro >= 10x o EBIT (P/EBIT >= 10x P/L) => usa o lucro.
+    forca_lucro = forca_lucro | ((p_l > 0) & (p_ebit > 0) & (p_ebit >= RAZAO_HOLDING * p_l))
     usa_ebit = (p_ebit > 0) & ~forca_lucro
     usa_lucro = (~usa_ebit) & (p_l > 0)
 

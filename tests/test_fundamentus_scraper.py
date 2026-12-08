@@ -125,6 +125,17 @@ class TestBuscarDadosTicker(unittest.TestCase):
         self.assertEqual(dados["base_calculo"], "Lucro")
         self.assertAlmostEqual(dados["ebit_atual"], 53.4 / 9.38)
 
+    def test_holding_usa_lucro(self):
+        # Itaúsa: lucro vem das participações; P/EBIT 331 vs P/L 7,8 -> usa o lucro.
+        df = _processar_tabela(
+            pd.DataFrame({"Papel": ["ITSA4", "SHUL4"], "Cotação": [13.11, 10.0],
+                          "P/L": [7.77, 5.92], "P/EBIT": [331.11, 24.17]})
+        )
+        self.assertEqual(buscar_dados_ticker("ITSA4", df=df)["base_calculo"], "Lucro")
+        self.assertAlmostEqual(buscar_dados_ticker("ITSA4", df=df)["ebit_atual"], 13.11 / 7.77)
+        # Razão 4x não é holding: continua no EBIT.
+        self.assertEqual(buscar_dados_ticker("SHUL4", df=df)["base_calculo"], "EBIT")
+
 
 if __name__ == "__main__":
     unittest.main()
