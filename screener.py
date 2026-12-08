@@ -10,7 +10,7 @@ import math
 
 import pandas as pd
 
-from valuation_engine import CENARIOS_PADRAO, calcular_valuation_completo
+from valuation_engine import CENARIOS_PADRAO, calcular_valuation_completo, conversao_por_base
 
 # P/EBIT abaixo disto costuma indicar EBIT distorcido (não-recorrente) ou preço
 # deprimido; o upside fica irreal. Não excluímos por padrão — só sinalizamos.
@@ -89,6 +89,7 @@ def rodar_screener(
         res = calcular_valuation_completo(
             ticker=str(row["ticker"]),
             ebit_atual=ebit_por_acao,
+            conversao_ebit_lucro=conversao_por_base(row.get("base_calculo", "EBIT") if hasattr(row, "get") else "EBIT"),
             acoes_em_circulacao=1.0,
             preco_atual=preco,
             tma=tma,

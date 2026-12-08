@@ -252,3 +252,64 @@ if __name__ == "__main__":
     df = baixar_tabela_fundamentus()
     print(f"{len(df)} ações carregadas.\n")
     print(df[["ticker", "preco_atual", "ebit_atual", "acoes_em_circulacao"]].head(10))
+
+
+# ---------------------------------------------------------------------------
+# Checagem de consistência do "últimos 12 meses" do Fundamentus.
+# Caso real (TIMS3, balanço 30/09/2026): receita de 12 meses R$ 1,1 bi contra R$ 7,1 bi só no último
+# trimestre. Com 12 meses quebrado, P/EBIT e P/L também vêm quebrados e o valuation sai absurdo.
+# ---------------------------------------------------------------------------
+URL_DETALHES = "https://www.fundamentus.com.br/detalhes.php?papel={}"
+_ROTULOS_DRE = {"Receita Líquida": "receita", "EBIT": "ebit", "Lucro Líquido": "lucro"}
+
+
+def ler_demonstrativo(html_pagina: str) -> dict:
+    """Extrai do HTML da página de detalhes os pares (12 meses, 3 meses) de receita, EBIT e lucro.
+    Devolve {"receita": (v12, v3), ...}; só as chaves encontradas."""
+    import html as _html
+    import re
+
+    i = html_pagina.find("Dados demonstrativos")
+    if i < 0:
+        return {}
+    bloco = html_pagina[i:i + 8000]
+    textos = [_html.unescape(t).strip() for t in re.findall(r'<span class="txt">(.*?)</span>', bloco, re.S)]
+    out, vistos = {}, {}
+    for k, t in enumerate(textos[:-1]):
+        chave = _ROTULOS_DRE.get(t)
+        if not chave:
+            continue
+        try:
+            v = float(textos[k + 1].replace(".", "").replace(",", "."))
+        except ValueError:
+            continue
+        vistos.setdefault(chave, []).append(v)       # 1ª ocorrência = 12 meses, 2ª = 3 meses
+    for chave, vs in vistos.items():
+        if len(vs) >= 2:
+            out[chave] = (vs[0], vs[1])
+    return out
+
+
+def problemas_12m(dre: dict) -> list:
+    """Sinais de que a soma de 12 meses está quebrada. A receita é a referência (raramente desaba):
+    12 meses menor que 2x o último trimestre é praticamente impossível numa empresa em operação."""
+    probs = []
+    rec = dre.get("receita")
+    if rec and rec[1] > 0 and rec[0] < 2 * rec[1]:
+        probs.append(f"receita de 12 meses (R$ {rec[0] / 1e9:.1f} bi) menor que 2x a do último "
+                     f"trimestre (R$ {rec[1] / 1e9:.1f} bi)".replace(".", ","))
+    eb = dre.get("ebit")
+    if eb and eb[1] > 0 and eb[0] < eb[1]:
+        probs.append(f"EBIT de 12 meses (R$ {eb[0] / 1e9:.2f} bi) menor que o de um único "
+                     f"trimestre (R$ {eb[1] / 1e9:.2f} bi)".replace(".", ","))
+    return probs
+
+
+def checar_12m(ticker: str) -> list:
+    """Baixa a página de detalhes e devolve a lista de problemas (vazia se ok ou se a página falhar:
+    a checagem nunca bloqueia o valuation)."""
+    try:
+        r = requests.get(URL_DETALHES.format(ticker), headers=HEADERS, timeout=15)
+        return problemas_12m(ler_demonstrativo(r.text))
+    except Exception:  # noqa: BLE001
+        return []

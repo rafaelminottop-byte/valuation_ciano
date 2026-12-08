@@ -17,7 +17,7 @@ import math
 
 import pandas as pd
 
-from valuation_engine import CENARIOS_PADRAO, calcular_valuation_completo
+from valuation_engine import CENARIOS_PADRAO, calcular_valuation_completo, conversao_por_base
 
 
 def _num(v):
@@ -184,6 +184,7 @@ def rankear_qualidade(
         res = calcular_valuation_completo(
             ticker=str(row["ticker"]),
             ebit_atual=ebit_por_acao,
+            conversao_ebit_lucro=conversao_por_base(row.get("base_calculo", "EBIT") if hasattr(row, "get") else "EBIT"),
             acoes_em_circulacao=1.0,
             preco_atual=preco,
             tma=tma,

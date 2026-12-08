@@ -30,6 +30,16 @@ PREMISSAS_PADRAO = {
 # Os demais parâmetros seguem o modelo brasileiro.
 PREMISSAS_EUA = {**PREMISSAS_PADRAO, "tma": 0.10}
 
+def conversao_por_base(base: str = "EBIT") -> float:
+    """Fator de conversão para o 6% do Método P/L.
+
+    Base EBIT (antes de imposto): usa 66%, o que sobra para o acionista.
+    Base Lucro (LPA, bancos e seguradoras): o número JÁ é lucro líquido, depois do imposto —
+    aplicar 66% de novo cobraria o imposto duas vezes. Usa 1,0.
+    """
+    return 1.0 if str(base or "").strip().lower() == "lucro" else PREMISSAS_PADRAO["conversao_ebit_lucro"]
+
+
 CENARIOS_PADRAO = {
     "pessimista": {"crescimento_fase_1": 0.05, "crescimento_fase_2": 0.00},
     "intermediario": {"crescimento_fase_1": 0.10, "crescimento_fase_2": 0.023},

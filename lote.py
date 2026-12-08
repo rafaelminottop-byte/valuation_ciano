@@ -13,7 +13,7 @@ Ordena pelo upside do LPA, que é a leitura confiável nesses casos.
 import pandas as pd
 
 from lentes import leitura_reversa
-from valuation_engine import calcular_valuation_completo
+from valuation_engine import calcular_valuation_completo, conversao_por_base
 
 
 def separar_tickers(texto: str) -> list[str]:
@@ -54,7 +54,8 @@ def avaliar_lote(
             acoes_em_circulacao=1.0, preco_atual=preco, tma=tma, retorno_alvo=retorno_alvo,
             cenarios=cenarios, anos_fase_1=anos_fase_1, anos_fase_2=anos_fase_2,
         )
-        res_ebit = calcular_valuation_completo(ticker=e["ticker"], ebit_atual=fluxo, **comuns)
+        res_ebit = calcular_valuation_completo(ticker=e["ticker"], ebit_atual=fluxo, **comuns,
+                                               conversao_ebit_lucro=conversao_por_base(e.get("base_calculo", "EBIT")))
         ref = cenario_ref if cenario_ref in res_ebit["resultados"] else list(res_ebit["resultados"])[0]
         r_ebit = res_ebit["resultados"][ref]
 
@@ -63,9 +64,11 @@ def avaliar_lote(
         alavancada = False
         tma_lucro = tma_ebit = None
         if lpa and lpa > 0:
-            res_lpa = calcular_valuation_completo(ticker=e["ticker"], ebit_atual=lpa, **comuns)
+            res_lpa = calcular_valuation_completo(ticker=e["ticker"], ebit_atual=lpa, **comuns,
+                                                  conversao_ebit_lucro=conversao_por_base("Lucro"))
             r_lpa = res_lpa["resultados"][ref]
-            lr = leitura_reversa(preco, fluxo, lpa, cenarios[ref], tma, retorno_alvo)
+            lr = leitura_reversa(preco, fluxo, lpa, cenarios[ref], tma, retorno_alvo,
+                                 base=e.get("base_calculo", "EBIT"))
             alavancada = lr["alavancada"]
             tma_lucro, tma_ebit = lr["tma_lucro"], lr["tma_ebit"]
 

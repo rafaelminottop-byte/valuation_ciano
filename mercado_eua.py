@@ -26,7 +26,7 @@ import pandas as pd
 import yfinance as yf
 
 from dividendos import _media_proventos_3anos, dy_medio_3anos
-from valuation_engine import PREMISSAS_EUA, calcular_valuation_completo
+from valuation_engine import PREMISSAS_EUA, calcular_valuation_completo, conversao_por_base
 
 UNIVERSO_PATH = Path(__file__).resolve().parent / "data" / "tickers_eua.json"
 CACHE_DIR = Path(__file__).resolve().parent / ".cache"
@@ -268,6 +268,7 @@ def rankear_eua(
 
         res = calcular_valuation_completo(
             ticker=str(r["ticker"]), ebit_atual=fluxo_acao, acoes_em_circulacao=1.0,
+            conversao_ebit_lucro=conversao_por_base(r.get("base_calculo", "EBIT")),
             preco_atual=preco, tma=tma, retorno_alvo=retorno_alvo, cenarios=cenarios,
         )
         i = res["resultados"]["intermediario"]

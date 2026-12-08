@@ -28,6 +28,7 @@ from valuation_engine import (
     PREMISSAS_EUA,
     PREMISSAS_PADRAO,
     calcular_valuation_completo,
+    conversao_por_base,
 )
 
 # --- Paleta da marca (design system Ciano v1.1) ---
@@ -955,6 +956,7 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
                     from fundamentus_scraper import (
                         baixar_tabela_fundamentus,
                         buscar_dados_ticker,
+                        checar_12m,
                     )
 
                     df_fonte = baixar_tabela_fundamentus(usar_cache=not atualizar)
@@ -975,6 +977,9 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
                         "lpa": lpa,
                         "div_liq_ebit": div_liq_ebit,
                         "base": dados.get("base_calculo", "EBIT"),
+                        "problemas_dado": checar_12m(ticker),
+                        "cresc_receita_5a": (float(pd.to_numeric(linha["cresc_receita_5a"], errors="coerce").iloc[0])
+                                             if not linha.empty and "cresc_receita_5a" in linha else None),
                     }
                 except Exception as e:  # noqa: BLE001 - mostra o erro na UI
                     st.error(f"Não foi possível buscar {ticker}: {e}")
@@ -1029,26 +1034,40 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
         )
         # O mesmo motor, rodado sobre os dois fluxos: o EBIT e o lucro líquido (LPA).
         resultado_ebit = calcular_valuation_completo(
-            ticker=emp["ticker"], ebit_atual=emp["ebit_por_acao"], **comuns
+            ticker=emp["ticker"], ebit_atual=emp["ebit_por_acao"], **comuns,
+            conversao_ebit_lucro=conversao_por_base(emp.get("base", "EBIT"))
         )
         lpa = emp.get("lpa")
         resultado_lpa = None
         if lpa and lpa > 0:
             resultado_lpa = calcular_valuation_completo(
-                ticker=emp["ticker"], ebit_atual=lpa, **comuns
+                ticker=emp["ticker"], ebit_atual=lpa, **comuns,
+                conversao_ebit_lucro=conversao_por_base("Lucro"),   # LPA já é lucro líquido
             )
 
         # TIR implícita: o retorno que o mercado exige para a ação valer o preço de hoje.
         from lentes import leitura_reversa
 
         lr = leitura_reversa(emp["preco_atual"], emp["ebit_por_acao"], lpa,
-                             cenarios_uso["intermediario"], tma_uso, retorno_alvo)
+                             cenarios_uso["intermediario"], tma_uso, retorno_alvo,
+                             base=emp.get("base", "EBIT"))
         _render_resultado(emp["ticker"], emp["preco_atual"], resultado_ebit,
                           resultado_lpa, moeda=moeda,
                           tma_lucro=lr["tma_lucro"], tma_ebit=lr["tma_ebit"],
                           tem_lpa=resultado_lpa is not None,
                           extras=None if eua else _linhas_multiplo(emp["ticker"], emp["preco_atual"], lpa,
                                                                    emp["ebit_por_acao"], emp.get("div_liq_ebit")))
+
+        if emp.get("problemas_dado"):
+            st.error(
+                "⚠️ **Dado do Fundamentus inconsistente para esta empresa — não confie neste valuation.** "
+                "Os números de 12 meses não fecham com o último trimestre: "
+                + "; ".join(emp["problemas_dado"]) + ". "
+                "Os múltiplos (P/EBIT, P/L) e o preço justo saem distorcidos. Confira no balanço da CVM."
+            )
+
+        _bloco_crescimento_implicito(emp, lpa, cenarios_uso["intermediario"], tma_uso, retorno_alvo,
+                                     anos_fase_1, anos_fase_2)
 
         # Guarda-corpo: quando as duas óticas divergem muito, o EBIT está distorcido
         # por dívida (vai para credores, não para o acionista) — vale um aviso curto.
@@ -4697,6 +4716,50 @@ def _aba_cambio() -> None:
                "é mais lento e previsível que o risco. Subiu forte no ciclo de alta da Selic (2021-22) e segue "
                "alto hoje. Compare com o dólar acima: o carry importa, mas o risco manda.")
     st.caption("Leitura educacional da relação juro-risco-câmbio, não recomendação de investimento.")
+
+
+def _bloco_crescimento_implicito(emp: dict, lpa, cenario: dict, tma: float, retorno_alvo: float,
+                                 anos_fase_1: int = 5, anos_fase_2: int = 10) -> None:
+    """Leitura invertida: quanto a empresa precisa crescer por ano (5 anos) para o preço de hoje fazer
+    sentido, com as MESMAS premissas do valuation. Compara com o crescimento da receita em 5 anos."""
+    from lentes import crescimento_fase1_implicito, leitura_crescimento
+
+    g2 = cenario.get("crescimento_fase_2", 0.0)
+    kw = dict(anos_fase_1=anos_fase_1, anos_fase_2=anos_fase_2)
+
+    g_l = (crescimento_fase1_implicito(emp["preco_atual"], lpa, tma, g2, retorno_alvo, **kw,
+                                       conversao_ebit_lucro=conversao_por_base("Lucro")) if lpa else None)
+    g_e = crescimento_fase1_implicito(emp["preco_atual"], emp["ebit_por_acao"], tma, g2, retorno_alvo, **kw,
+                                      conversao_ebit_lucro=conversao_por_base(emp.get("base", "EBIT")))
+    if g_l is None and g_e is None:
+        return
+    hist = emp.get("cresc_receita_5a")
+    hist = None if hist is None or hist != hist else float(hist)
+    pct = lambda x: f"{x * 100:.0f}%".replace(".", ",")
+    partes = []
+    if g_l is not None:
+        partes.append(f"<b>{pct(g_l)} ao ano</b> pelo lucro")
+    if g_e is not None:
+        partes.append(f"<b>{pct(g_e)} ao ano</b> pelo EBIT")
+    # compara pelo EBIT (é o que mais se aproxima da receita); se não houver, pelo lucro
+    ref = g_e if g_e is not None else g_l
+    leitura = leitura_crescimento(ref, hist)
+    frase_hist = ""
+    if hist is not None:
+        frase_hist = f" Nos últimos 5 anos a receita cresceu <b>{pct(hist)} ao ano</b>"
+        frase_hist += {"acima": " — o preço aposta em <b>aceleração</b> em relação ao histórico.",
+                       "abaixo": " — o preço pede <b>menos</b> do que a empresa vem entregando.",
+                       "parecido": " — o preço está <b>em linha</b> com o histórico."}.get(leitura, ".")
+    st.markdown(
+        f'<div style="background:{COR_CARD};border:1px solid {COR_BORDA};border-left:4px solid {COR_CIANO};'
+        'border-radius:12px;padding:12px 16px;margin:12px 0 4px;font-size:0.93rem;color:#132244;line-height:1.5;">'
+        '<b>Crescimento que o preço de hoje exige</b><br>'
+        f'Para valer {_fmt_r(emp["preco_atual"])} com as premissas do modelo (TMA {pct(tma)}, '
+        f'{g2 * 100:.1f}% ao ano depois do {anos_fase_1}º ano), a empresa precisa crescer '.replace('.', ',')
+        + " e ".join(partes) + f" nos próximos {anos_fase_1} anos." + frase_hist + "</div>",
+        unsafe_allow_html=True)
+    st.caption("Leitura invertida do mesmo modelo, não muda o valuation. O histórico é o da receita "
+               "(Fundamentus, 5 anos). Crescimento alto raramente se mantém por muitos anos.")
 
 
 def _fmt_r(v: float) -> str:

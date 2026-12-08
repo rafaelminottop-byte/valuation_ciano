@@ -45,6 +45,7 @@ def tma_implicita_ebit(
     cenario: dict,
     retorno_alvo: float = None,
     tma_max: float = 6.0,
+    conversao_ebit_lucro: float = None,
 ) -> float | None:
     """TMA que faz o valuation por EBIT (motor Ciano) igualar o preço atual.
 
@@ -60,6 +61,7 @@ def tma_implicita_ebit(
         r = calcular_valuation_completo(
             ticker="_", ebit_atual=ebit_por_acao, acoes_em_circulacao=1.0,
             preco_atual=preco, tma=tma, retorno_alvo=retorno_alvo, cenarios={"c": cenario},
+            conversao_ebit_lucro=conversao_ebit_lucro,
         )
         return r["resultados"]["c"].valuation_final_por_acao
 
@@ -82,6 +84,7 @@ def leitura_reversa(
     cenario: dict,
     tma: float,
     retorno_alvo: float = None,
+    base: str = "EBIT",
 ) -> dict:
     """Consolida as lentes reversas para uma empresa.
 
@@ -91,7 +94,9 @@ def leitura_reversa(
     """
     g_perp = cenario.get("crescimento_fase_2", 0.0)
     tma_lucro = tma_implicita_lucro(preco, lpa, g_perp)
-    tma_ebit = tma_implicita_ebit(ebit_por_acao, preco, cenario, retorno_alvo)
+    from valuation_engine import conversao_por_base
+    tma_ebit = tma_implicita_ebit(ebit_por_acao, preco, cenario, retorno_alvo,
+                                  conversao_ebit_lucro=conversao_por_base(base))
     razao = (tma_ebit / tma_lucro) if (tma_ebit and tma_lucro) else None
     alavancada = (tma_ebit is None) or (razao is not None and razao > RAZAO_ALAVANCAGEM)
     return {
@@ -101,3 +106,56 @@ def leitura_reversa(
         "razao": razao,
         "alavancada": alavancada,
     }
+
+
+def crescimento_fase1_implicito(
+    preco: float,
+    base_por_acao: float,
+    tma: float,
+    crescimento_fase_2: float,
+    retorno_alvo: float = None,
+    g_min: float = -0.5,
+    g_max: float = 1.5,
+    anos_fase_1: int = None,
+    anos_fase_2: int = None,
+    conversao_ebit_lucro: float = None,
+) -> float | None:
+    """Crescimento anual da fase 1 (5 anos) que faz o motor Ciano dar exatamente o preço de hoje.
+
+    Mesmas premissas do valuation (TMA, fase 2, 6%); só o crescimento da fase 1 é a incógnita.
+    ``base_por_acao`` = LPA (linha do lucro) ou EBIT por ação (linha do EBIT).
+    Devolve None sem base positiva ou se o preço estiver fora do alcance de [g_min, g_max].
+    """
+    if not preco or preco <= 0 or not base_por_acao or base_por_acao <= 0:
+        return None
+    retorno_alvo = retorno_alvo if retorno_alvo is not None else PREMISSAS_PADRAO["retorno_alvo_pl"]
+
+    def justo(g: float) -> float:
+        cen = {"c": {"crescimento_fase_1": g, "crescimento_fase_2": crescimento_fase_2}}
+        r = calcular_valuation_completo(ticker="_", ebit_atual=base_por_acao, acoes_em_circulacao=1.0,
+                                        preco_atual=preco, tma=tma, retorno_alvo=retorno_alvo, cenarios=cen,
+                                        anos_fase_1=anos_fase_1, anos_fase_2=anos_fase_2,
+                                        conversao_ebit_lucro=conversao_ebit_lucro)
+        return r["resultados"]["c"].valuation_final_por_acao
+
+    lo, hi = g_min, g_max
+    if justo(lo) > preco or justo(hi) < preco:
+        return None
+    for _ in range(70):            # o valor justo sobe com o crescimento: bissecção
+        meio = (lo + hi) / 2
+        if justo(meio) < preco:
+            lo = meio
+        else:
+            hi = meio
+    return (lo + hi) / 2
+
+
+def leitura_crescimento(g_implicito: float | None, g_historico: float | None, folga: float = 0.03) -> str | None:
+    """Compara o crescimento que o preço exige com o histórico (em fração). None se faltar algum."""
+    if g_implicito is None or g_historico is None:
+        return None
+    if g_implicito > g_historico + folga:
+        return "acima"       # o preço aposta em aceleração
+    if g_implicito < g_historico - folga:
+        return "abaixo"      # o preço pede menos do que a empresa entregou
+    return "parecido"
