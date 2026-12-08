@@ -21,6 +21,23 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import importlib
+import sys
+
+# O Streamlit Cloud às vezes atualiza o app.py mas mantém na memória versões
+# antigas dos outros módulos (ImportError após o deploy). Se algum módulo do
+# projeto em memória estiver sem as funções novas, recarrega na ordem certa.
+_FUNCOES_NOVAS = {
+    "valuation_engine": "conversao_por_base",
+    "lentes": "crescimento_fase1_implicito",
+    "fundamentus_scraper": "checar_12m",
+}
+if any(m in sys.modules and not hasattr(sys.modules[m], f) for m, f in _FUNCOES_NOVAS.items()):
+    for _m in ("valuation_engine", "fundamentus_scraper", "lentes", "lote", "ranking",
+               "screener", "mercado_eua", "dolar_justo"):
+        if _m in sys.modules:
+            importlib.reload(sys.modules[_m])
+
 import ibov_ciclo
 from teses import buscar_tese
 from valuation_engine import (
