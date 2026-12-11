@@ -1,0 +1,23 @@
+{
+ "semaforo": {
+  "cor": "verde",
+  "fase": "Liquidação — viés de ALTA à frente",
+  "veredito": "Zona de compra do ciclo: muita fêmea no abate hoje = menos boi no futuro → pressão de alta à frente.",
+  "pct": 49,
+  "tri": "2026Q2",
+  "evidencia": "No histórico 1997–2026, com fêmeas ≥ 45% o BGI subiu em média +18% nos 12 meses seguintes, acertando 96% das vezes (validado: significância p<0,01, out-of-sample e sensibilidade).",
+  "cautela": "Boi/frango em +2.9σ (recorde de 5.07× vs média 3.25×): teto de demanda interno esticado."
+ },
+ "relogio": {
+  "fundoMes": "2025-05",
+  "fundoPreco": 303.58,
+  "mesesAndados": 19,
+  "duracaoMediana": 24,
+  "topoMed": "mai/27",
+  "topoIni": "mai/26",
+  "topoFim": "nov/27",
+  "alvoMed": 595,
+  "alvoMin": 474,
+  "alvoMax": 666
+ }
+}

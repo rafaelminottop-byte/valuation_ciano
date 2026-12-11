@@ -1,0 +1,26 @@
+{
+  "fonte": "Destinos e cota: ABIEC/Secex e MOFCOM 87/2025, pesquisa dez/2026 (BeefPoint, Canal Rural, DatamarNews, RioTimes, USDA FAS). Snapshot — não é série viva.",
+  "referencia": "jan–out/2026",
+  "destinos": [
+    { "pais": "China", "fatia": 36, "tend": "caindo", "nota": "Swing buyer: fatia mensal caiu de 53% (out/25) p/ 20% (out/26)" },
+    { "pais": "EUA", "fatia": 13, "tend": "subindo", "nota": "#2 e crescendo (10%→17% no congelado); define o teto em dólar (CME em recorde)" },
+    { "pais": "Chile", "fatia": 5, "tend": "estável", "nota": "#3 em out/26" },
+    { "pais": "Indonésia", "fatia": 4, "tend": "subindo", "nota": "+209% no ano — maior crescimento" },
+    { "pais": "Rússia", "fatia": 4, "tend": "subindo", "nota": "ajuda a compensar a China" }
+  ],
+  "chinaSwing": { "de": 53, "ate": 20, "quando": "out/25 → out/26" },
+  "cota": {
+    "mt2026": 1.106,
+    "mt2027": 1.128,
+    "mt2028": 1.151,
+    "variacao2027": 2,
+    "sobretaxa": 55,
+    "esgotou2026": "29/set/2026",
+    "vigencia": "salvaguarda MOFCOM de 1º/jan/2026 a 31/dez/2028"
+  },
+  "catalisadores": [
+    { "data": "jan/2027", "titulo": "Cota zera + negociação da salvaguarda", "detalhe": "Cota recomeça (surto de compra chinesa esperado). Brasil inicia conversas p/ REMOVER cota+sobretaxa — este é o gatilho nº1 dos R$470.", "cor": "#4ade80" },
+    { "data": "mar–abr/2027", "titulo": "Risco de esgotar a cota de 2027", "detalhe": "Se os embarques se concentrarem no início do ano, a cota acaba e volta o muro de 55% → demanda chinesa trava → topo tende a se formar aqui.", "cor": "#fbbf24" },
+    { "data": "fim/2028", "titulo": "Fim da salvaguarda", "detalhe": "Liberalização gradual prevista; cota sobe até 1,151 Mt.", "cor": "#9fb3d9" }
+  ]
+}

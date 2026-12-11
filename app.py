@@ -469,6 +469,8 @@ _HERO = {
                          "Todos os ativos por classe e a saúde financeira das empresas e FIIs."),
     "🔔 Gatilhos": ("Monitor técnico", "Gatilhos",
                    "Quem está perto de um ponto de decisão técnico no Ibovespa, Small Caps e IFIX."),
+    "🐂 Boi": ("Ciclo pecuário", "Boi gordo",
+               "Decisão pelo ciclo das fêmeas (validado), poder de compra, boi em dólar e a válvula de exportação."),
 }
 
 
@@ -492,6 +494,7 @@ _ROTULO_NAV = {
     "🏢 FII": "FII",
     "🔔 Gatilhos": "Gatilhos",
     "🗂️ Acompanhamento": "Acompanhamento",
+    "🐂 Boi": "Boi",
 }
 
 
@@ -5184,6 +5187,11 @@ def _aba_acompanhamento() -> None:
     app_acompanhamento.render()
 
 
+def _aba_boi() -> None:
+    import boi_ciano
+    boi_ciano.render()
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Valuation Ciano", page_icon="📈", layout="wide",
@@ -5199,7 +5207,7 @@ def main() -> None:
     abas_guardadas = {"⭐ Carteira", "🏅 Ranking", "🏢 FII", "🔔 Gatilhos", "🔮 Preditivo", "🗂️ Acompanhamento"}
     paginas_analise = [p for p in ["🔎 Empresa", "📊 Screener", "⭐ Carteira", "🏅 Ranking"]
                        if p not in abas_guardadas]
-    paginas_mercado = [p for p in ["🧭 Decisão", "🔀 Cenários", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
+    paginas_mercado = [p for p in ["🧭 Decisão", "🔀 Cenários", "🐂 Boi", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
                                    "💵 Câmbio", "🌎 Estrangeiro", "🏢 FII"] if p not in abas_guardadas]
     paginas_acomp = [p for p in ["📰 Notícias", "🏦 Gestoras", "🔔 Gatilhos", "🗂️ Acompanhamento"]
                      if p not in abas_guardadas]
@@ -5252,7 +5260,7 @@ def main() -> None:
     else:
         paginas_mercado_fn = {
             "🧭 Decisão": _aba_decisao,
-            "🔀 Cenários": _aba_cenarios, "🔮 Preditivo": _aba_preditivo,
+            "🔀 Cenários": _aba_cenarios, "🐂 Boi": _aba_boi, "🔮 Preditivo": _aba_preditivo,
             "📈 Lucros": _aba_lucros,
             "📉 Macro": _aba_macro, "💵 Câmbio": _aba_cambio,
             "🌎 Estrangeiro": _aba_estrangeiro, "🏢 FII": _aba_fii,
