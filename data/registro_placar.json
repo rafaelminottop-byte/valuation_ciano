@@ -1,0 +1,20 @@
+[
+  {
+    "semana": "2026-S50",
+    "gravado_em": "2026-12-11",
+    "regras_versao": 1,
+    "data": "2026-12-11",
+    "ibov": 165887,
+    "posicao_regra": "A favor da compra",
+    "nota_regra": 0,
+    "stop": 160513.2,
+    "stop_hora": 155162.76,
+    "stop_atingido": null,
+    "nota_previa": 1,
+    "sinais_previa": {
+      "selic_subindo": false,
+      "estrangeiro_entrando": false,
+      "risco_baixo": true
+    }
+  }
+]

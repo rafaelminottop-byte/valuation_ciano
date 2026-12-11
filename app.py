@@ -447,8 +447,8 @@ _HERO = {
                   "As teses próprias da Ciano ordenadas por upside, lado a lado."),
     "🔀 Cenários": ("Leitura de ciclo", "Ciclos de mercado",
                    "Onde o Ibovespa está no ciclo e quais alavancas sustentam (ou derrubam) a alta."),
-    "🧭 Decisão": ("Painel de decisão", "Como está cada indicador hoje",
-                  "Preço, juros, risco-país, fiscal e valor relativo numa tela só, cada um com o seu sinal."),
+    "🧭 Decisão": ("Painel de decisão", "O que o placar diz hoje",
+                  "Três sinais sobre o Ibovespa, o que já funcionou e o contexto para acompanhar."),
     "🔮 Preditivo": ("Assimetria do Ibov", "Ibovespa preditivo",
                     "Score de continuidade e banda de exposição — mede a assimetria do ciclo, com a amostra à mostra."),
     "📈 Lucros": ("Resultados agregados", "Lucros & EBIT",
@@ -3588,14 +3588,105 @@ def _risco_pais_decisao():
         return None, None, None
 
 
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _placar_cache() -> dict:
+    import placar_ibov
+    return placar_ibov.calcular()   # falha levanta exceção: o Streamlit não guarda o erro
+
+
+def _secao_placar() -> None:
+    """Quadro principal da Decisão: o placar de venda/compra do Ibovespa (placar_ibov.py)."""
+    import placar_ibov
+    try:
+        with st.spinner("Calculando o placar do Ibovespa…"):
+            r = _placar_cache()
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"Placar do Ibovespa indisponível agora: {e}")
+        return
+
+    def num(x, nd=0):
+        return f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    def mes(m):
+        return f"{m[5:7]}/{m[:4]}"
+
+    atual, regra, previa = r["atual"], r["regra"], r["previa"]
+    pos = atual["posicao"]
+    nomes_pos = {placar_ibov.VENDA: "Vendida", placar_ibov.NEUTRO: "Fora (CDI)", placar_ibov.COMPRA: "Comprada"}
+    cor = {placar_ibov.VENDA: "#DC2626", placar_ibov.NEUTRO: "#D97706", placar_ibov.COMPRA: "#16A34A"}[pos]
+    linha = f"Nota {regra['nota']} no fechamento de {mes(regra['mes'])} · Ibovespa {num(r['ibov'])} pontos"
+    if pos:
+        linha += (f" · entrada {num(atual['entrada'])} · stop: fechamento da semana {'abaixo' if pos > 0 else 'acima'} de "
+                  f"{num(atual['stop'])} ou toque em {num(atual['stop_hora'])} "
+                  f"(a qualquer momento)")
+    elif atual["stop_atingido"]:
+        linha += f" · stop atingido; fora até o placar mudar"
+    st.markdown(
+        f'<div style="background:{COR_CARD};border:1px solid {COR_BORDA};border-left:6px solid {cor};'
+        f'border-radius:12px;padding:16px 20px;margin:14px 0 6px;">'
+        f'<div style="font-size:0.7rem;letter-spacing:.12em;text-transform:uppercase;color:#64748B;'
+        f'font-weight:700;">Placar do Ibovespa · posição da regra</div>'
+        f'<div style="font-size:1.7rem;font-weight:800;color:{cor};line-height:1.3;">{nomes_pos[pos]}</div>'
+        f'<div style="font-size:0.88rem;color:#475569;">{linha}</div></div>',
+        unsafe_allow_html=True)
+    st.markdown(f"**Prévia de {mes(previa['mes'])}: nota {previa['nota']}, {previa['veredito'].lower()}.** "
+                f"Só vale se o mês fechar assim.")
+
+    # risco de cauda: o stop não protege contra um salto de preço
+    lado = "venda" if pos == placar_ibov.VENDA else "compra"
+    st.markdown(f"**Risco de cauda de uma posição de {lado}, por R$ 100 mil**"
+                + ("" if pos else " (a regra está fora; referência)"))
+    st.table(pd.DataFrame(
+        [{"Prazo": prazo,
+          "VaR 99%": f"R$ {num(c['var99'] * 1000)}",
+          "Média quando passa do VaR": f"R$ {num(c['media_cauda'] * 1000)}",
+          "Pior já visto": f"R$ {num(c['pior'] * 1000)} ({c['pior_data'][8:10]}/{c['pior_data'][5:7]}/{c['pior_data'][:4]})"}
+         for prazo, c in r["cauda"].items()]).set_index("Prazo"))
+    st.caption("VaR 99%: em 99 de cada 100 vezes a perda foi menor que isso. Numa queda ou alta brusca o preço "
+               "pode pular o stop: em 26/10/2026 o índice caiu 14% num só dia. A simulação supõe saída no próprio nível "
+               "do stop, o que é otimista num dia assim.")
+
+    s = previa["sinais"]
+    # sem verde/vermelho nos sinais: o cartão diz só quantos pontos cada um está dando na prévia
+    pts = lambda ativo: "+1" if ativo else "0"
+    _linha_cards([
+        ("Selic subindo em 6 meses", pts(s["selic_subindo"]), "inf", f"Selic em {num(r['selic'], 2)}%."),
+        ("Estrangeiro entrando em 3 meses", pts(s["estrangeiro_entrando"]), "inf",
+         f"Saldo de US$ {num(r['fluxo_3m'] / 1000, 1)} bi até {mes(r['fluxo_ate'])}."),
+        ("Risco-país baixo", pts(s["risco_baixo"]), "inf",
+         f"Hoje {num(r['risco'])}; o normal dos últimos 5 anos é {num(r['risco_mediana'])}."),
+    ])
+    st.caption("Nota 2 ou 3: a favor da venda. Nota 1: fora. Nota 0: a favor da compra. "
+               "É um estudo, não uma recomendação.")
+
+    with st.expander("Como a regra teria ido desde 2013, e os cuidados"):
+        st.table(pd.DataFrame(
+            [{"Estratégia": n, "Ao ano": f"{num(v['ao_ano'], 1)}%", "Pior queda": f"{num(v['pior_queda'], 1)}%"}
+             for n, v in r["teste"].items()]).set_index("Estratégia"))
+        st.markdown(
+            f"- Simulação dia a dia: o sinal vale no mês seguinte e o stop é duplo. Compra: sai se a semana fechar "
+            f"{num(placar_ibov.STOP_COMPRA * 100)}% abaixo da entrada ou na hora se tocar {num(placar_ibov.STOP_COMPRA_HORA * 100)}%. "
+            f"Venda: {num(placar_ibov.STOP_VENDA * 100)}% na semana ou {num(placar_ibov.STOP_VENDA_HORA * 100)}% na hora. "
+            f"{r['operacoes']} operações, com custo de 0,1% por troca; não inclui margem, rolagem nem imposto.\n"
+            f"- O nível do stop é o do índice. No futuro o preço é um pouco diferente: ajuste a ordem pela diferença.\n"
+            f"- Os sinais foram escolhidos com dados até 2012, mas os cortes e os stops vieram do período inteiro. "
+            f"**Não espere o mesmo resultado daqui para frente.**\n"
+            f"- Veto: com o estocástico mensal abaixo de {num(placar_ibov.VETO_ESTOCASTICO)} não há venda "
+            f"(hoje {'—' if r['estocastico'] is None else num(r['estocastico'])}).\n"
+            f"- O dado do estrangeiro é o do Banco Central, publicado com cerca de um mês de atraso e revisado depois.")
+        reg = placar_ibov.ler_registro()
+        if reg:
+            st.markdown("**Registro ao vivo** (o que o placar disse em cada semana, sem alteração posterior)")
+            st.table(pd.DataFrame(
+                [{"Semana": e["semana"], "Ibovespa": num(e["ibov"]), "Posição da regra": e["posicao_regra"],
+                  "Prévia (nota)": e["nota_previa"]} for e in reg]).set_index("Semana"))
+
+
 def _aba_decisao() -> None:
     import macro as mac
     import ibov_ciclo
 
-    st.markdown('<div class="ciano-label">Painel de decisão — como está cada indicador hoje</div>',
-                unsafe_allow_html=True)
-    st.caption("Uma tela só. Cada quadro mostra o valor, se ele ajuda ou pesa sobre a bolsa e o que isso "
-               "quer dizer. É um resumo do cenário, não uma ordem de compra ou venda.")
+    _secao_placar()
     try:
         with st.spinner("Reunindo os indicadores…"):
             p = _prever_cache()
@@ -3614,15 +3705,21 @@ def _aba_decisao() -> None:
     v = lambda node: (node or {}).get("valor")
     fm = lambda x, nd=1: ("—" if x is None else f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", "."))
     be, ds, es = p.get("banda_exposicao") or {}, (p.get("desconto") or {}), (p.get("estado") or {})
-    todos = []
-    topo = st.container()   # o balanço entra aqui, no topo, depois que os indicadores forem calculados
-    corpo = st.expander("Ver cada indicador, com o valor e o motivo do sinal")
+    corpo = st.expander("Contexto: os outros indicadores (não entram no placar)")
+    # Cartões guardados: o estudo de 12/2026 não achou apoio para usá-los como sinal.
+    # Para reativar um, basta tirar o nome daqui.
+    cartoes_guardados = {"Ibov × tendência (z)", "Selic: direção em 6 meses", "Risco-país",
+                         "Distância da média de 200 semanas", "Tempo desde o fundo recente",
+                         "Nota do cenário"}
 
     def grupo(titulo, cards):
+        # sem verde/vermelho: aqui é só contexto, o veredito é o do placar
+        cards = [(c[0], c[1], "inf", c[3]) for c in cards if c[0] not in cartoes_guardados]
+        if not cards:
+            return
         with corpo:
             st.markdown(f'<div class="ciano-label" style="margin-top:14px;">{titulo}</div>', unsafe_allow_html=True)
             _linha_cards(cards)
-        todos.extend((c[0], c[2]) for c in cards)
 
     # --- 1) Preço do Ibov ---------------------------------------------------
     z = be.get("z")
@@ -3636,28 +3733,17 @@ def _aba_decisao() -> None:
         ez, fz = "neu", "Ibov perto da tendência, sem extremo para nenhum lado."
     ate = ds.get("queda_ate_profundo_pct")
     prof = ds.get("nivel_profundo_pts")
-    c_prof = ("neu" if (ate is not None and ate < 0) else "fav" if ate is not None else "inf")
     qt = mat.get("queda_desde_topo")
-    # Nível de desconto (faixas do estudo do Preditivo): 0 = sem desconto, 1 = moderado, 2 = forte, 3 = profundo.
-    # Só o nível 3 tem respaldo nos dados (comprar e segurar bateu o CDI); 1 e 2 são aviso, não sinal de compra.
+    # Só o nível 3 (desconto profundo, z < -1,5) teve respaldo nos dados; os níveis 1 e 2 saíram.
     if z is None:
-        niv, en_niv, tx_niv = None, "inf", "Sem leitura de preço agora."
+        nivel3, tx_niv = "—", "Sem leitura de preço agora."
     elif z < -1.5:
-        niv, en_niv, tx_niv = 3, "fav", "Desconto profundo: o único nível em que comprar e segurar costumou bater o CDI."
-    elif z < -1.0:
-        niv, en_niv, tx_niv = 2, "neu", "Desconto forte. Em teste: ainda não é o ponto que o histórico sustentou."
-    elif z < -0.5:
-        niv, en_niv, tx_niv = 1, "neu", "Desconto moderado. No histórico, esse nível não compensou contra o CDI."
+        nivel3, tx_niv = "Ativo", "O único nível de desconto em que comprar e segurar costumou bater o CDI."
     else:
-        niv, en_niv, tx_niv = 0, "neu", "Sem desconto relevante em relação à tendência."
+        falta = "" if (ate is None or not prof) else f" Começa em {fm(prof / 1000)} mil pontos ({fm(ate)}%)."
+        nivel3, tx_niv = "Não", "Ainda não há desconto profundo." + falta
     grupo("1 · Preço do Ibovespa", [
-        # "inf": só informa. Quem entra na conta do balanço é o cartão "Ibov × tendência (z)" logo abaixo,
-        # que já marca o desconto profundo (= nível 3) como favorável; contar os dois seria contar em dobro.
-        ("Nível de desconto do Ibov", "—" if niv is None else f"Nível {niv} de 3", "inf", tx_niv),
-        ("Ibov × tendência (z)", fm(z, 2), ez, fz),
-        ("Falta para o desconto profundo",
-         "—" if ate is None else f"{fm(ate)}%" + ("" if not prof else f" ({fm(prof / 1000)} mil pts)"), c_prof,
-         "Nível de preço em que a regra de comprar no desconto passa a valer."),
+        ("Desconto profundo (nível 3)", nivel3, "inf", tx_niv),
         ("Queda desde o topo", "—" if qt is None else f"{fm(qt)}%", "inf",
          "Quanto o Ibov já devolveu do último pico."),
     ])
@@ -3761,7 +3847,7 @@ def _aba_decisao() -> None:
             alav_cards.append(("P/L do mercado", f"{viv['pl']:.1f}x".replace(".", ","), k(al.get("multiplo")),
                                "Quantos anos de lucro você paga pelo mercado."))
         fc, fv, _fd = _alavanca_fluxo(_fluxo_estrangeiro_atual())
-        alav_cards.append(("Fluxo estrangeiro", fv, k(fc), "Saldo do estrangeiro na B3 no ano e nas últimas semanas."))
+        alav_cards.append(("Fluxo estrangeiro", fv, k(fc), "Saldo na B3 no ano e nas últimas semanas. Entrada acompanha alta no mesmo mês, mas não garante a seguinte."))
     except Exception:  # noqa: BLE001
         pass
     if alav_cards:
@@ -3777,37 +3863,7 @@ def _aba_decisao() -> None:
         ("Nota do cenário", "—" if sc is None else f"{sc:.0f} / 100", en,
          str(p.get("banda_texto", "")) + " Funciona como termômetro de desconto."),
     ])
-
-    # --- Resumo -------------------------------------------------------------
-    def nomes(est_):
-        return [r for r, e_ in todos if e_ == est_]
-
-    def coluna(titulo, cor, lista):
-        itens = "".join(f'<li style="margin-bottom:3px;">{html.escape(x)}</li>' for x in lista) or \
-            '<li style="color:#64748B;">nenhum</li>'
-        return (f'<div style="flex:1 1 220px;min-width:200px;">'
-                f'<div style="font-size:0.95rem;font-weight:800;color:{cor};margin-bottom:4px;">'
-                f'{len(lista)} {titulo}</div>'
-                f'<ul style="margin:0;padding-left:18px;font-size:0.86rem;line-height:1.45;color:{COR_INK};">'
-                f'{itens}</ul></div>')
-
-    fav, neu, atn, inf = nomes("fav"), nomes("neu"), nomes("atn"), nomes("inf")
-    topo.markdown(
-        f'<div style="background:{COR_CARD};border:1px solid {COR_BORDA};border-left:5px solid {COR_CIANO};'
-        f'border-radius:12px;padding:14px 18px;margin:16px 0 6px;">'
-        f'<div style="font-size:0.7rem;letter-spacing:.12em;text-transform:uppercase;color:#64748B;font-weight:700;'
-        f'margin-bottom:8px;">Balanço dos indicadores</div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:18px;">'
-        + coluna("favoráveis", "#16A34A", fav) + coluna("neutros", "#D97706", neu)
-        + coluna("de atenção", "#DC2626", atn) +
-        f'</div>'
-        f'<div style="font-size:0.84rem;color:#475569;margin-top:10px;line-height:1.5;">'
-        f'Só informativos (não entram na conta): ' + (html.escape(", ".join(inf)) or "nenhum") +
-        f'. A regra de comprar o Ibov no desconto profundo (hoje '
-        + ("—" if ate is None else f"{fm(abs(ate))}% abaixo do preço atual") +
-        f') é uma hipótese em teste, não uma recomendação.</div></div>',
-        unsafe_allow_html=True)
-    topo.caption("Abra a seção abaixo para ver cada indicador. Os estudos ficam nas abas Macro e Ciclos.")
+    st.caption("Os estudos ficam nas abas Macro e Ciclos.")
 
 
 def _aba_preditivo() -> None:
@@ -5140,7 +5196,7 @@ def main() -> None:
     # --- Navegação no TOPO (pills) ---
     # Abas guardadas: o código de cada uma continua no arquivo, só ficam fora do menu.
     # Para reativar uma, apague o nome dela deste conjunto.
-    abas_guardadas = {"⭐ Carteira", "🏅 Ranking", "🏢 FII", "🔔 Gatilhos", "🔮 Preditivo"}
+    abas_guardadas = {"⭐ Carteira", "🏅 Ranking", "🏢 FII", "🔔 Gatilhos", "🔮 Preditivo", "🗂️ Acompanhamento"}
     paginas_analise = [p for p in ["🔎 Empresa", "📊 Screener", "⭐ Carteira", "🏅 Ranking"]
                        if p not in abas_guardadas]
     paginas_mercado = [p for p in ["🧭 Decisão", "🔀 Cenários", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
