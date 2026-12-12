@@ -2329,9 +2329,95 @@ def _aba_gestoras() -> None:
     gestoras_cartas.render()
 
 
+def _linha_cotacao(l: dict) -> str:
+    import resumo_dia as rd
+    cor = "#1a8f5a" if l["var_pct"] >= 0 else "#c0392b"
+    return (f'<div class="noti"><b>{_esc_html(l["rotulo"])}</b>: '
+            f'{_esc_html(rd.fmt_num(l["preco"], l["casas"], l["prefixo"]))} '
+            f'<span style="color:{cor};font-weight:600">{rd.fmt_pct(l["var_pct"])}</span>'
+            f'<span class="noti-meta">{l["data"]}</span></div>')
+
+
+def _resumo_dia() -> None:
+    import resumo_dia as rd
+
+    padrao = 0 if rd.periodo_sugerido() == "manha" else 1
+    per = st.radio("Edição", ["☀️ Manhã (antes das 9h)", "🌆 Fim do dia (após as 18h)"],
+                   index=padrao, horizontal=True, key="rd_per")
+    manha = per.startswith("☀️")
+    st.caption("Fontes públicas e gratuitas (Yahoo Finance e Google News), atualizadas a cada 5 min. "
+               "O Ibovespa futuro e a agenda econômica não têm fonte gratuita: a manhã mostra o "
+               "último fechamento do Ibovespa e os futuros dos EUA.")
+
+    if st.button("🔄 Atualizar agora", key="rd_atualizar"):
+        for f in rd.CACHE_DIR.glob("resumo_*.json"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+    if manha:
+        with st.spinner("Buscando cotações..."):
+            linhas = rd.painel_mercado()
+        if not linhas:
+            st.warning("Não consegui buscar as cotações agora. Tente de novo em instantes.")
+        grupo_atual = None
+        for l in linhas:
+            if l["grupo"] != grupo_atual:
+                grupo_atual = l["grupo"]
+                st.markdown(f'<div class="ciano-label">{_esc_html(grupo_atual)}</div>', unsafe_allow_html=True)
+            st.markdown(_linha_cotacao(l), unsafe_allow_html=True)
+        st.caption("Variação = último preço contra o fechamento anterior. Bitcoin e futuros "
+                   "andam também fora do pregão.")
+    else:
+        with st.spinner("Calculando altas e baixas do Ibovespa (pode levar uns 20 segundos)..."):
+            ab = rd.altas_e_baixas()
+        if ab.get("erro"):
+            st.warning(ab["erro"])
+        else:
+            ib = ab.get("ibov")
+            if ib:
+                st.markdown(
+                    f'<div class="ciano-label">Ibovespa em {ab["data"]}: '
+                    f'{_esc_html(rd.fmt_num(ib["preco"], 0))} pts ({rd.fmt_pct(ib["var_pct"])}) · '
+                    f'{ab["sobem"]} ações sobem, {ab["caem"]} caem</div>', unsafe_allow_html=True)
+            c1, c2 = st.columns(2)
+            for col, titulo, lista in ((c1, "Maiores altas", ab["altas"]), (c2, "Maiores baixas", ab["baixas"])):
+                with col:
+                    st.markdown(f'<div class="ciano-label">{titulo}</div>', unsafe_allow_html=True)
+                    for a in lista:
+                        cor = "#1a8f5a" if a["var_pct"] >= 0 else "#c0392b"
+                        st.markdown(f'<div class="noti"><b>{_esc_html(a["ticker"])}</b> '
+                                    f'<span style="color:{cor};font-weight:600">{rd.fmt_pct(a["var_pct"])}</span></div>',
+                                    unsafe_allow_html=True)
+        with st.spinner("Cotações dos ativos que não param..."):
+            linhas = [l for l in rd.painel_mercado() if l["grupo"] != "Futuros EUA"]
+        if linhas:
+            st.markdown('<div class="ciano-label">Dólar, petróleo, ouro e outros</div>', unsafe_allow_html=True)
+            for l in linhas:
+                if l["grupo"] != "Brasil" or "Dólar" in l["rotulo"]:
+                    st.markdown(_linha_cotacao(l), unsafe_allow_html=True)
+
+    st.markdown('<div class="ciano-label">Destaques — manchetes das últimas 24h</div>', unsafe_allow_html=True)
+    with st.spinner("Buscando manchetes..."):
+        itens = rd.destaques("manha" if manha else "fim")
+    if not itens:
+        st.info("Nenhuma manchete encontrada agora.")
+    for n in itens:
+        st.markdown(_card_noticia({**n, "gatilhos": []}), unsafe_allow_html=True)
+    st.caption("São manchetes de veículos (com link), não um texto escrito aqui. "
+               "Resumo editorial do dia é feito sob demanda.")
+
+
 def _aba_noticias() -> None:
     import noticias as nt
     from teses import carregar_teses
+
+    secao = st.radio("Seção", ["🗞️ Resumo do dia", "🎯 Notícias das teses"],
+                     horizontal=True, key="noti_secao")
+    if secao.startswith("🗞️"):
+        _resumo_dia()
+        return
 
     teses = carregar_teses()
     st.caption(
