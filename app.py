@@ -451,6 +451,8 @@ _HERO = {
                   "Três sinais sobre o Ibovespa, o que já funcionou e o contexto para acompanhar."),
     "🔮 Preditivo": ("Assimetria do Ibov", "Ibovespa preditivo",
                     "Score de continuidade e banda de exposição — mede a assimetria do ciclo, com a amostra à mostra."),
+    "📍 POSITION": ("Método Mograbi", "POSITION",
+                   "Quais ações estão com a compra autorizada hoje, onde fica a ordem, o stop e quanto comprar."),
     "📈 Lucros": ("Resultados agregados", "Lucros & EBIT",
                  "Os lucros e o EBIT do Ibovespa e das Small Caps, somados ano a ano — subindo ou caindo, e por setor."),
     "📉 Macro": ("Panorama macro", "Indicadores econômicos",
@@ -484,6 +486,7 @@ _ROTULO_NAV = {
     "🏅 Ranking": "Ranking",
     "🔀 Cenários": "Ciclos",
     "🧭 Decisão": "Decisão",
+    "📍 POSITION": "POSITION",
     "🔮 Preditivo": "Preditivo",
     "📈 Lucros": "Lucros",
     "📉 Macro": "Macro",
@@ -3685,6 +3688,109 @@ def _secao_placar() -> None:
                   "Prévia (nota)": e["nota_previa"]} for e in reg]).set_index("Semana"))
 
 
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _position_cache(tickers: tuple) -> tuple:
+    import position
+    return position.triagem(position.baixar(list(tickers)), list(tickers))
+
+
+def _aba_position() -> None:
+    """POSITION: triagem semanal do método Mograbi (position.py)."""
+    import position
+
+    def num(x, nd=0):
+        return f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    st.caption("Triagem do método Mograbi no último candle semanal fechado. "
+               "Mostra quem tem a compra autorizada; **não é recomendação**.")
+    c1, c2, c3 = st.columns(3)
+    patrimonio = c1.number_input("Patrimônio (R$)", value=1_000_000, step=100_000, min_value=0)
+    risco = c2.number_input("Risco por operação (%)", value=position.RISCO_PADRAO * 100, step=0.05,
+                            min_value=0.01, format="%.2f") / 100
+    teto = c3.number_input("Teto por posição (%)", value=position.TETO_PADRAO * 100, step=0.5, min_value=0.5) / 100
+    texto = st.text_area("Ações analisadas (separadas por espaço ou vírgula)",
+                         value=" ".join(position.UNIVERSO_PADRAO), height=90,
+                         help="Lista inicial: empresas que passaram na triagem de qualidade em algum momento "
+                              "de 2017–2024 (base até dez/2024). Edite à vontade.")
+    tickers = tuple(dict.fromkeys(x.strip().upper() for x in texto.replace(",", " ").split() if x.strip()))
+    if st.button("Atualizar preços"):
+        _position_cache.clear()
+    try:
+        with st.spinner("Buscando os preços…"):
+            df, sem_dados = _position_cache(tickers)
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"Triagem indisponível agora: {e}")
+        return
+    if df.empty:
+        st.info("Nenhuma ação com histórico suficiente (precisa de uns 4 anos de preços).")
+        return
+
+    ok = df[df["status"].str.startswith("Compra autorizada") | df["status"].str.startswith("Perto")].copy()
+    autorizadas = ok[ok["status"].str.startswith("Compra autorizada")]
+    st.markdown(f"**{len(autorizadas)} de {len(df)} ações com a compra autorizada** · semana de {df['semana'].iloc[0][-10:]}")
+
+    if len(autorizadas):
+        linhas = []
+        for _, a in autorizadas.sort_values("candle", ascending=False).iterrows():
+            pl = position.plano(a["entrada"], patrimonio, risco, teto)
+            linhas.append({"Ação": a["ticker"], "Candle": "sim" if a["candle"] else "—",
+                           "Ordem (compra acima de)": num(a["entrada"], 2),
+                           "Stop (−20%)": num(pl["stop"], 2), "Alvo 2:1 (+40%)": num(pl["alvo"], 2),
+                           "Quantidade": num(pl["qtd"]), "Valor (R$)": num(pl["valor"]),
+                           "Risco (R$)": num(pl["risco_rs"]), "Peso": f"{pl['peso'] * 100:.1f}%".replace(".", ","),
+                           "Estoc. mensal": num(a["estocastico"], 0)})
+        st.dataframe(pd.DataFrame(linhas).set_index("Ação"), use_container_width=True)
+        st.caption("A ordem é de compra **stop**: só executa se o preço romper a máxima do candle de sinal, "
+                   "durante a semana seguinte. Se não romper, cancela. Os preços são de ações no Yahoo, sem ajuste "
+                   "de dividendos.")
+        escolhida = st.selectbox("Ver o plano de uma ação", list(autorizadas["ticker"]))
+        a = autorizadas[autorizadas["ticker"] == escolhida].iloc[0]
+        pl = position.plano(a["entrada"], patrimonio, risco, teto)
+        st.markdown(
+            f"**{escolhida}: plano da operação**\n\n"
+            f"1. **Entrada** na ordem acima de **{num(a['entrada'], 2)}**; stop em **{num(pl['stop'], 2)}** "
+            f"(20% abaixo). Comprar {num(pl['qtd'])} ações, cerca de R$ {num(pl['valor'])}, arriscando R$ {num(pl['risco_rs'])}.\n"
+            f"2. **+1 nível ({num(pl['um_r'], 2)}):** o stop sobe para a entrada (zero a zero).\n"
+            f"3. **Em {num(pl['trava'], 2)} (80% do alvo):** o stop sobe para {num(pl['um_r'], 2)}.\n"
+            f"4. **Alvo 2:1 ({num(pl['alvo'], 2)}):** vende 1/3 da posição.\n"
+            f"5. **O restante** sai quando o semanal fechar abaixo da média de 20 semanas "
+            f"(hoje em {num(a['mm20'], 2)}).")
+    else:
+        st.info("Nenhuma ação com a compra autorizada nesta semana.")
+    perto = ok[ok["status"].str.startswith("Perto")]
+    if len(perto):
+        st.caption("Perto da MM200, sem padrão de candle (não vale): " + ", ".join(perto["ticker"]))
+
+    with st.expander("Todas as ações e as condições"):
+        sim = lambda v: "✓" if v else "✗"
+        tab = pd.DataFrame({
+            "Ação": df["ticker"], "Situação": df["status"],
+            "Estoc. mensal ≤ 65": [f"{sim(r.estoc_ok)} {r.estocastico:.0f}" for r in df.itertuples()],
+            "Tendência mensal": df["tendencia"].map(sim),
+            "Entre as médias": df["zona"].map(sim),
+            "Stop técnico ≤ 20%": [f"{sim(r.stop_ok)} {r.dist_tecnica * 100:.0f}%" if r.dist_tecnica == r.dist_tecnica else "✗"
+                                   for r in df.itertuples()],
+            "Candle": df["candle"].map(lambda v: "sim" if v else "—"),
+        }).set_index("Ação")
+        st.dataframe(tab, use_container_width=True)
+        if sem_dados:
+            st.caption("Sem dados suficientes no Yahoo: " + ", ".join(sem_dados))
+
+    with st.expander("As regras e o que o estudo mostrou"):
+        st.markdown(
+            "- **Estocástico lento (8)**, uma linha, no **mensal**: até 65 autoriza a compra.\n"
+            "- **Tendência de alta no mensal:** dois topos e dois fundos ascendentes.\n"
+            "- **Local:** a mínima do candle semanal fica até 3% acima da média de 20 semanas e acima da de 200. "
+            "Perto da de 200 (até 1,2%), só vale com padrão de candle.\n"
+            "- **Entrada:** ordem stop um tick acima da máxima do candle de sinal.\n"
+            "- **Stop:** no último fundo semanal; se estiver a mais de 20% da entrada, a operação fica fora. "
+            "Senão o stop vai para 20% e o alvo para 40%.\n"
+            "- **Tamanho:** valor em risco ÷ distância do stop (padrão 0,30% do patrimônio, teto de 5%).\n\n"
+            "**O reteste de dez/2026 com estas regras** (documento do Plínio): no Brasil o método ficou perto ou "
+            "abaixo do CDI, e o resultado seguiu o mercado. O stop foi acionado em cerca de 45% das operações, acima "
+            "dos 35% esperados. Use como triagem para olhar o gráfico, não como sinal automático.")
+
+
 def _aba_decisao() -> None:
     import macro as mac
     import ibov_ciclo
@@ -5207,7 +5313,7 @@ def main() -> None:
     abas_guardadas = {"⭐ Carteira", "🏅 Ranking", "🏢 FII", "🔔 Gatilhos", "🔮 Preditivo", "🗂️ Acompanhamento"}
     paginas_analise = [p for p in ["🔎 Empresa", "📊 Screener", "⭐ Carteira", "🏅 Ranking"]
                        if p not in abas_guardadas]
-    paginas_mercado = [p for p in ["🧭 Decisão", "🔀 Cenários", "🐂 Boi", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
+    paginas_mercado = [p for p in ["🧭 Decisão", "📍 POSITION", "🔀 Cenários", "🐂 Boi", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
                                    "💵 Câmbio", "🌎 Estrangeiro", "🏢 FII"] if p not in abas_guardadas]
     paginas_acomp = [p for p in ["📰 Notícias", "🏦 Gestoras", "🔔 Gatilhos", "🗂️ Acompanhamento"]
                      if p not in abas_guardadas]
@@ -5259,7 +5365,7 @@ def main() -> None:
             _aba_ranking(*prem)
     else:
         paginas_mercado_fn = {
-            "🧭 Decisão": _aba_decisao,
+            "🧭 Decisão": _aba_decisao, "📍 POSITION": _aba_position,
             "🔀 Cenários": _aba_cenarios, "🐂 Boi": _aba_boi, "🔮 Preditivo": _aba_preditivo,
             "📈 Lucros": _aba_lucros,
             "📉 Macro": _aba_macro, "💵 Câmbio": _aba_cambio,
