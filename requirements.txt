@@ -9,3 +9,4 @@ altair
 plotly
 anthropic
 yfinance
+pypdf

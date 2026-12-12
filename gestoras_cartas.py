@@ -39,6 +39,9 @@ def _fmt_data(iso: str) -> str:
 def _carregar() -> tuple[list, dict]:
     cartas = json.loads((_DATA / "cartas_gestoras.json").read_text(encoding="utf-8"))
     pano = json.loads((_DATA / "panorama_gestoras.json").read_text(encoding="utf-8"))
+    import cartas_busca
+    vistas = {c.get("url") for c in cartas}
+    cartas += [c for c in cartas_busca.carregar_novas() if c.get("url") not in vistas]
     cartas.sort(key=lambda c: c.get("data", ""), reverse=True)
     return cartas, pano
 
@@ -140,6 +143,8 @@ def _carta_card_html(c: dict) -> str:
         f'<span class="tese-tag" style="margin-left:4px;">{_esc(c.get("categoria"))}</span></span>'
         f'<span style="color:#6B7690;font-size:0.8rem;">{_fmt_data(c.get("data",""))}</span></div>'
         f'<h3 style="font-size:1.05rem;color:{_INK2};margin:2px 0 8px;font-weight:700;">{_esc(c.get("titulo"))}</h3>'
+        + ('<div style="font-size:0.78rem;color:#B45309;font-weight:700;margin-bottom:4px;">'
+           '🆕 Carta nova · trecho inicial do texto, ainda sem resumo</div>' if c.get("automatica") else "") +
         f'<div style="font-style:italic;color:#44506B;border-left:3px solid {_CIANO};padding-left:12px;'
         f'margin:8px 0 12px;font-size:0.9rem;">{_esc(c.get("tese"))}</div>'
         f'<ul style="margin:6px 0 10px;padding-left:20px;color:{_INK};font-size:0.9rem;line-height:1.5;">{bullets}</ul>'
@@ -198,29 +203,25 @@ def render() -> None:
 
 # --------------------------------------------------------------- Atualizar ---
 def _render_atualizar(cartas: list, pano: dict) -> None:
+    import cartas_busca
     ult = max((c.get("data", "") for c in cartas), default="")
     st.markdown(
-        f'<div style="background:#fff;border:1px solid {_BORDA};border-radius:14px;'
-        f'padding:18px 20px;margin-bottom:8px;">'
-        f'<div style="font-weight:800;color:{_INK2};font-size:1rem;margin-bottom:6px;">Como atualizar as cartas</div>'
-        f'<div style="color:{_INK};font-size:0.9rem;line-height:1.6;">'
-        f'Hoje há <b>{len(cartas)} cartas</b> no feed — a mais recente é de <b>{_fmt_data(ult)}</b>. '
-        f'As cartas não entram sozinhas aqui no site: é preciso rodar o buscador no computador e '
-        f'subir a atualização. O passo a passo:</div></div>',
+        f'<div style="color:{_INK};font-size:0.95rem;margin-bottom:10px;">'
+        f'{len(cartas)} cartas no feed · a mais recente é de <b>{_fmt_data(ult)}</b>.</div>',
         unsafe_allow_html=True,
     )
-    st.markdown(
-        "**1.** No seu PC, dentro da pasta `valuation_ciano\\cartas_gestoras`, rode o buscador "
-        "(ou dê 2 cliques no `Atualizar_Cartas.bat`):"
-    )
-    st.code("py atualizar.py", language="bash")
-    st.markdown(
-        "**2.** Ele lista as cartas novas. Peça ao Claude: *\"li as cartas novas em `_coletados`, "
-        "atualize o feed e o panorama\"* — ele escreve os resumos.\n\n"
-        "**3.** Reexporte os dados para o app Valuation e faça o commit. O Claude cuida disso; "
-        "o site se atualiza sozinho em ~2 min depois do `git push` no `main`."
-    )
+    if st.button("🔄 Buscar cartas novas", type="primary", key="gest_buscar"):
+        conhecidas = {c.get("url") for c in cartas if c.get("url")}
+        with st.spinner("Procurando nos sites das gestoras…"):
+            r = cartas_busca.buscar(conhecidas)
+        if r["novas"]:
+            st.success(f"{len(r['novas'])} carta(s) nova(s) adicionada(s): "
+                       + ", ".join(f"{c['gestora']} ({c['titulo']})" for c in r["novas"])
+                       + ". Veja na aba Cartas.")
+        else:
+            st.info("Nenhuma carta nova encontrada. O feed está em dia.")
     st.caption(
-        f"Panorama sintetizado em {_fmt_data(pano.get('atualizadoEm',''))}. "
-        "No celular/site este botão é só o guia — o download roda no computador."
+        "Busca Verde, Kinea, Dynamo e Atmos. As cartas novas entram com o trecho inicial do texto; "
+        "o resumo editorial é feito à parte. Vista, AZ Quest, Alaska/Kapitalo e Dahlia têm acesso "
+        "fechado e não são buscadas."
     )
