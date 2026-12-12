@@ -977,12 +977,8 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
                     st.error(f"Não foi possível buscar {ticker}: {e}")
 
     elif modo == "Buscar no Fundamentus":
-        col_t, col_c = st.columns([2, 3])
-        ticker = col_t.text_input("Ticker (B3)", value="PETR4").strip().upper()
-        atualizar = col_c.checkbox(
-            "Atualizar dados (ignorar cache)", value=False,
-            help="Por padrão usa o cache local (até 6h). Marque para rebaixar do Fundamentus.",
-        )
+        ticker = st.text_input("Ticker (B3)", value="PETR4").strip().upper()
+        atualizar = False  # usa o cache local (até 6h); sem caixa de seleção na tela
         if st.button("Buscar e calcular", type="primary"):
             with st.spinner(f"Buscando {ticker} no Fundamentus..."):
                 try:
@@ -1371,7 +1367,7 @@ def _aba_screener(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2)
         "(possível EBIT distorcido). Suba o piso se quiser excluí-las do ranking.",
     )
     so_desconto = c3.checkbox("Só em desconto", value=True)
-    atualizar = c3.checkbox("Atualizar dados", value=False, key="scr_atualizar")
+    atualizar = False  # usa o cache; sem caixa na tela
 
     if st.button("Rodar screener", type="primary"):
         with st.spinner("Avaliando todas as ações da B3..."):
@@ -1629,7 +1625,7 @@ def _aba_ranking(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
     liq_min = c1.number_input(
         "Liquidez mín. (R$/dia)", value=1_000_000, step=500_000, min_value=0, key="rk_liq"
     )
-    atualizar = c2.checkbox("Atualizar dados", value=False, key="rk_atualizar")
+    atualizar = False  # usa o cache; sem caixa na tela
 
     with st.expander("⚖️ Pesos das categorias (relativos)", expanded=True):
         st.caption("Solidez financeira")
@@ -1748,7 +1744,7 @@ def _aba_eua() -> None:
     )
     c4, c5 = st.columns(2)
     so_crescente = c4.checkbox("Só EBIT crescente", value=False, key="eua_cresc")
-    atualizar = c5.checkbox("Atualizar dados (ignora cache)", value=False, key="eua_upd")
+    atualizar = False  # usa o cache; sem caixa na tela
 
     setores_univ = sorted({x.get("setor") for x in universo if x.get("setor")})
     sel_pt = st.multiselect(
