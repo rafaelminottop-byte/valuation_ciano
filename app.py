@@ -503,7 +503,11 @@ _ROTULO_NAV = {
 
 def _topbar(ordem: list) -> str:
     """Barra de navegação no topo (marca à esquerda, páginas em pills). Devolve a página."""
-    col_marca, col_nav = st.columns([1.2, 6])
+    com_senha = bool(st.session_state.get("_auth_ok"))
+    if com_senha:
+        col_marca, col_nav, col_sair = st.columns([1.2, 6, 0.8])
+    else:
+        col_marca, col_nav = st.columns([1.2, 6])
     with col_marca:
         st.markdown(
             f'<div class="topbar-brand"><span class="mark">{_MARCA_SVG}</span>'
@@ -514,6 +518,12 @@ def _topbar(ordem: list) -> str:
         pagina = st.radio("Navegacao principal", ordem, horizontal=True,
                           label_visibility="collapsed",
                           format_func=lambda p: _ROTULO_NAV.get(p, p))
+    if com_senha:
+        with col_sair:
+            if st.button("Sair", key="_sair", help="Encerra o acesso; será pedida a senha de novo"):
+                for k in ("_auth_ok", "_senha"):
+                    st.session_state.pop(k, None)
+                st.rerun()
     st.markdown('<div style="border-bottom:1px solid #E2E8F2;margin:-4px 0 6px;"></div>',
                 unsafe_allow_html=True)
     return pagina
