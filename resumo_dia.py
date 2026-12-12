@@ -50,7 +50,15 @@ BUSCAS_DESTAQUES = {
 }
 
 
-RUIDO = ("horóscopo", "horoscopo", "signo", "loteria", "mega-sena", "ao vivo (")
+RUIDO = ("horóscopo", "horoscopo", "signo", "loteria", "mega-sena", "ao vivo (", "vasco",
+         "flamengo", "corinthians", "palmeiras", "futebol", "copa do mundo", "netflix")
+FONTES_RUIDO = ("lance", "ge.globo", "espn", "uol esporte", "gazeta esportiva")
+# Só entra manchete que fale de mercado/economia (evita esporte e variedades)
+TERMOS_MERCADO = ("ibovespa", "bolsa", "dólar", "dolar", "selic", "juros", "ipca", "inflação",
+                  "inflacao", "petróleo", "petroleo", "wall street", "dow jones", "nasdaq",
+                  "s&p", "fiscal", "tesouro", "copom", "banco central", "pib", "ações", "acoes",
+                  "petrobras", "vale", "mercado", "câmbio", "cambio", "fed ", "ouro", "bitcoin",
+                  "b3", "pec", "receita", "lucro", "dividendo", "gestor", "analista")
 
 def _cache_ler(nome: str):
     f = CACHE_DIR / f"resumo_{nome}.json"
@@ -166,7 +174,10 @@ def destaques(periodo: str, max_itens: int = 8) -> list[dict]:
         try:
             for n in nt.buscar_noticias(q, dias=1, max_itens=10):
                 chave = n["titulo"].lower()[:60]
-                if any(b in chave for b in RUIDO):
+                t = n["titulo"].lower()
+                if any(b in t for b in RUIDO) or any(f in n.get("fonte", "").lower() for f in FONTES_RUIDO):
+                    continue
+                if not any(k in t for k in TERMOS_MERCADO) or t == n.get("fonte", "").lower():
                     continue
                 if chave not in vistos:
                     vistos.add(chave)
