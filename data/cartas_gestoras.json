@@ -475,5 +475,230 @@
       "assembleias",
       "value investing"
     ]
+  },
+  {
+    "id": "verde-rel-2026-11",
+    "gestora": "Verde Asset",
+    "titulo": "Verde Multimercado — Novembro 2026: Trabuco na Fazenda reduz o risco de cauda",
+    "data": "2026-12-07",
+    "categoria": "Multimercado",
+    "url": "https://www.verdeasset.com.br/public/files/rel_gestao/158094/Verde-REL-2026_11.pdf",
+    "tese": "O Verde perdeu 0,11% no mês (CDI 0,97%) e soma 8,33% no ano (CDI 12,78%). A indicação de Luiz Carlos Trabuco para a Fazenda surpreendeu e reduziu o risco de cenários muito negativos para o Brasil.",
+    "bullets": [
+      "Ganhos em NTN-Bs e na bolsa brasileira; perdas em ouro e prata, bolsa global e juro real americano.",
+      "Antes da indicação, o melhor cenário do Lula IV era repetir o Lula III; agora, o pior cenário parece ser repetir o Lula III. Citam “personnel is policy”: o time econômico pode melhorar o gasto público.",
+      "Cenário global mais complexo: condições financeiras apertando nos EUA, o que tira vigor do ciclo de investimentos em IA, e o Fed sinalizando mais altas de juros contra a inflação.",
+      "Posição: ações locais aumentadas de leve e globais mantidas; redução relevante dos hedges (cupom cambial, CDS e compra de dólar contra real); NTN-Bs curtas reduzidas em parte após a boa performance.",
+      "Mantidos ouro, prata, TIPs americanas de 3 anos e o portfólio de crédito."
+    ],
+    "ativos": [
+      "NTN-B",
+      "Ouro",
+      "Prata",
+      "TIPs americanas",
+      "Ações Brasil"
+    ],
+    "tags": [
+      "eleição",
+      "Trabuco",
+      "juros",
+      "hedge",
+      "IA"
+    ]
+  },
+  {
+    "id": "acoes-rel-2026-11",
+    "gestora": "Verde Asset",
+    "titulo": "Verde Ações — Novembro 2026: recuperação puxada por infraestrutura e juros",
+    "data": "2026-12-07",
+    "categoria": "Ações",
+    "url": "https://www.verdeasset.com.br/public/files/rel_gestao/118/Acoes-REL-2026_11.pdf",
+    "tese": "O fundo subiu 7,59% no mês (Ibovespa +6,21%) e acumula 5,33% no ano, contra 10,69% do Ibovespa. A nomeação do novo ministro da Fazenda foi vista como boa notícia e reduz a chance de cenários piores.",
+    "bullets": [
+      "O SMLL subiu 20% no mês, 6 pontos acima do Ibovespa, com recuperação forte dos ativos de mais risco.",
+      "Maiores ganhos em ativos sensíveis a juros (infraestrutura e crescimento), ajudados pela queda de 40 bps do juro real; destaques Sabesp e Equatorial.",
+      "Lado negativo: Petrobras (plano de negócios com mais investimento e pouca melhora esperada na produção) e Prio; o brent caiu 19% no mês.",
+      "Alocação aumentada de forma marginal; carteira core mantida em teses de alta convicção, sobretudo infraestrutura com repasse de inflação.",
+      "Veem 2027 difícil para as empresas: juro alto, desaceleração, adaptação à reforma tributária e fim da escala 6x1; por isso, seleção de ações é essencial. Maiores posições: Equatorial, Sabesp e BTG."
+    ],
+    "ativos": [
+      "Sabesp",
+      "Equatorial",
+      "BTG",
+      "Petrobras",
+      "Prio"
+    ],
+    "tags": [
+      "infraestrutura",
+      "juro real",
+      "small caps",
+      "2027"
+    ]
+  },
+  {
+    "id": "carta-do-gestor-prev-multimercado-2026-11",
+    "gestora": "Kinea",
+    "titulo": "Kinea — Dezembro 2026: Um conto de Natal — Trump, Lula 4 e os investimentos em I.A.",
+    "data": "2026-12-01",
+    "categoria": "Multimercado",
+    "url": "https://www.kinea.com.br/wp-content/uploads/2026/12/Carta-do-Gestor-Prev-Multimercado-2026-11.pdf",
+    "tese": "Eventos do passado assombram a segunda metade do governo Trump, o quarto mandato de Lula e os investimentos em I.A. Entre questões fiscais e inflacionárias, dívidas elevadas e possível exaustão do financiamento de I.A., o mercado decidirá o destino dos ativos de risco em 2027.",
+    "bullets": [
+      "EUA: inflação em 12 meses de 3,7% em setembro, gasolina 38% acima do início da guerra, juro básico em 3,75%–4% (Fed de Kevin Warsh) e hipoteca de 30 anos de 7,28%, ante 5,98% em fevereiro.",
+      "I.A.: as quatro maiores empresas devem investir cerca de US$ 715 bilhões em 2026, quase o triplo de 2024, e a receita ainda não paga a conta. O prêmio de crédito das gigantes de nuvem subiu meio ponto no ano.",
+      "Brasil: despesas obrigatórias passam de 90% do orçamento e devem chegar a 94% em 2030. Estabilizar a dívida exigiria ajuste de 2 a 3 pontos do PIB; mesmo cortando todo o discricionário, o governo não chegaria à metade. A dívida bruta, hoje 83% do PIB, sobe mesmo com metas cumpridas.",
+      "Gestão: ações com resultado negativo (queda de Nasdaq e S&P 500); voltaram a ter posição no índice e hoje têm exposição pequena em bolsa local e global. Posição vendida no Brasil foi encerrada antes do anúncio do novo ministro da Fazenda, visto como construtivo; se o juro longo fechar, preferência por utilidades públicas.",
+      "Commodities: vendidos em petróleo, diesel, gás europeu e alumínio; comprados em agrícolas; ouro foi a perda do mês. Moedas com viés de dólar fraco. Em juros, retomaram posições para queda no Brasil e carregam LFTs curtas e intermediárias."
+    ],
+    "ativos": [
+      "Nasdaq",
+      "S&P 500",
+      "LFT",
+      "NTN-B",
+      "Petróleo",
+      "Alumínio",
+      "Ouro",
+      "Utilidades públicas"
+    ],
+    "tags": [
+      "Trump",
+      "Lula 4",
+      "I.A.",
+      "fiscal",
+      "juros"
+    ]
+  },
+  {
+    "id": "verde-rel-2026-10",
+    "gestora": "Verde Asset",
+    "titulo": "Verde Multimercado — Outubro 2026: Lula reeleito e herança macro difícil",
+    "data": "2026-11-11",
+    "categoria": "Multimercado",
+    "url": "https://www.verdeasset.com.br/public/files/rel_gestao/158094/Verde-REL-2026_10.pdf",
+    "tese": "O Verde perdeu 1,96% no mês (CDI 1,07%) e acumula 8,45% no ano (CDI 11,70%). A reeleição de Lula, que consideravam pouco provável, corrigiu os preços; agora o foco é o prognóstico macro e como posicionar a carteira.",
+    "bullets": [
+      "Ganhos em juro real americano e hedges de cupom cambial; perdas principalmente na bolsa local, no ouro e na prata.",
+      "Admitem que a probabilidade da vitória foi subestimada, mas consideram o portfólio adequadamente posicionado para o risco do evento.",
+      "Macro difícil: economia desacelerando por juro alto, alavancagem de empresas e famílias em recorde e reforma tributária com split payment, que pode pressionar o caixa de vários setores.",
+      "Inflação de 2027 inspira cuidado: El Niño forte, diesel mais de 80% abaixo da paridade de importação, fim da 6x1, choque de impostos da reforma e real mais fraco. O BC enfrenta um desafio estagflacionário.",
+      "Principal medo: o governo escolher respostas fáceis e erradas (redução de juros, desindexação da dívida, venda de reservas, mudança de meta). Sem sinal de ajuste pelo lado da despesa."
+    ],
+    "ativos": [
+      "Juro real EUA",
+      "Cupom cambial",
+      "Ouro",
+      "Prata",
+      "Bolsa Brasil"
+    ],
+    "tags": [
+      "eleição",
+      "inflação 2027",
+      "reforma tributária",
+      "risco fiscal"
+    ]
+  },
+  {
+    "id": "acoes-rel-2026-10",
+    "gestora": "Verde Asset",
+    "titulo": "Verde Ações — Outubro 2026: virada eleitoral e redução de risco",
+    "data": "2026-11-11",
+    "categoria": "Ações",
+    "url": "https://www.verdeasset.com.br/public/files/rel_gestao/118/Acoes-REL-2026_10.pdf",
+    "tese": "O fundo caiu 10,11% no mês (Ibovespa −9,88%), com −2,11% no ano contra +4,22% do Ibovespa. A derrota da oposição devolveu, e mais, o otimismo precificado após o primeiro turno.",
+    "bullets": [
+      "As ações domésticas tiveram correção acentuada: o SMLL caiu 17% no mês e 34% desde o pico entre os dois turnos. A queda do Ibovespa esconde isso por causa do peso de commodities beneficiadas pelo câmbio.",
+      "Maiores ganhos: hedges (opções de EWZ, B3 e BTG) e ações de petróleo, ajudadas pela guerra no Oriente Médio e pelo real mais fraco.",
+      "Reduziram bastante a alocação: posições via opções em cíclicas domésticas foram a zero e venderam ações com risco de revisão negativa de lucro, dada a inflação esperada mais alta e o corte de juros adiado.",
+      "Mantida a carteira core de infraestrutura, com poder de repasse de inflação. Maiores posições: Petrobras, Equatorial e Sabesp.",
+      "Contribuições negativas: Equatorial e Bradesco."
+    ],
+    "ativos": [
+      "Petrobras",
+      "Equatorial",
+      "Sabesp",
+      "Bradesco",
+      "EWZ",
+      "BTG"
+    ],
+    "tags": [
+      "eleição",
+      "hedge",
+      "small caps",
+      "petróleo"
+    ]
+  },
+  {
+    "id": "carta-do-gestor-prev-multimercado-2026-10",
+    "gestora": "Kinea",
+    "titulo": "Kinea — Outubro 2026: As lições de Hemingway — Lula IV e os desafios do novo governo",
+    "data": "2026-11-06",
+    "categoria": "Multimercado",
+    "url": "https://www.kinea.com.br/wp-content/uploads/2026/11/Carta-do-Gestor-Prev-Multimercado-2026-10.pdf",
+    "tese": "Reeleito, Lula precisa agora trazer para casa um dos maiores ajustes fiscais da história do país. Nos EUA a economia segue forte e a inflação pressiona; em I.A., o crescimento da receita é questionado; em commodities, os desafios persistem, sobretudo em energia.",
+    "bullets": [
+      "Usam “O Velho e o Mar” como metáfora: é possível vencer a batalha e perder a guerra. A vitória só se completa se for trazida para casa, o que passa por um ajuste fiscal efetivo.",
+      "Lição da preparação: em 2003 Lula elevou a meta de superávit primário para 4,25% do PIB e deu autonomia de fato ao Banco Central; a sorte das commodities encontrou o país pronto.",
+      "Lição do esforço: o resultado da eleição trouxe aperto financeiro relevante, com impacto na curva de juros e na bolsa que deve cobrar preço sobre a atividade de 2027, já em desaceleração.",
+      "Conclusão: os excessos fiscais mantêm o barco à deriva e as primeiras mordidas já aparecem nos preços dos ativos de risco; o novo governo precisa transformar o triunfo nas urnas em um plano fiscal crível e executá-lo mesmo quando for impopular.",
+      "A carta também cobre I.A. (um peixe maior que o barco), commodities (o mar cobra o seu preço) e a visão internacional sobre o Fed."
+    ],
+    "ativos": [
+      "Curva de juros Brasil",
+      "Ibovespa",
+      "Commodities de energia"
+    ],
+    "tags": [
+      "eleição",
+      "fiscal",
+      "Lula IV",
+      "I.A.",
+      "commodities"
+    ]
+  },
+  {
+    "id": "carta-dynamo-130",
+    "gestora": "Dynamo",
+    "titulo": "Carta Dynamo 130 — “O Tácito do Tempo”",
+    "data": "2026-12-12",
+    "categoria": "Ações",
+    "url": "https://www.dynamo.com.br/wp-content/uploads/2026/10/Carta-Dynamo-130.pdf",
+    "tese": "Continuação da carta sobre autocrítica: a Dynamo interroga um erro passado até extrair aprendizado. Aqui, a descoberta tardia de que a Technos era um negócio predominantemente relacional, que subverte a lógica puramente transacional (arm’s-length).",
+    "bullets": [
+      "A premissa de negócios arm’s-length (independentes, sem laços afetivos) é meritória: dá equidade e transparência, principalmente onde a fronteira entre público e privado é fraca. A própria Dynamo defendeu esse critério quando a governança do mercado de capitais ainda se formava.",
+      "Mas cada negócio é um caso: o algoritmo que funciona na maioria dos segmentos pode ser anacrônico numa minoria que se baseia em relações.",
+      "Aprendizado central: um negócio de base relacional exige atenção e diligência específicas. Admitem que não perceberam isso quando eram acionistas da Technos, uma lacuna que poderia ter evitado iniciativas equivocadas.",
+      "Texto mais árido, entre duas cartas mais palpáveis: a anterior (Sistema 3) e a próxima, sobre o investimento na Technos. Sem teses de ações atuais."
+    ],
+    "ativos": [
+      "Technos (investimento passado)"
+    ],
+    "tags": [
+      "governança",
+      "autocrítica",
+      "processo"
+    ]
+  },
+  {
+    "id": "carta-dynamo-131",
+    "gestora": "Dynamo",
+    "titulo": "Carta Dynamo 131 — “A Techné do Tempo”",
+    "data": "2026-12-12",
+    "categoria": "Ações",
+    "url": "https://www.dynamo.com.br/wp-content/uploads/2026/11/Carta-Dynamo-131.pdf",
+    "tese": "A Dynamo conta a história de um investimento passado, na Technos, como diagnóstico introspectivo da sua atuação como investidor e acionista. Não é tese de investimento: o valor está nas lições extraídas.",
+    "bullets": [
+      "A Technos fez cem anos em 2024; a Dynamo participou da jornada por mais de duas décadas, mas há alguns anos não é mais acionista.",
+      "Estruturas relacionais são dinamicamente depuradas ao longo do tempo e podem parecer atrasadas frente às técnicas modernas de gestão, o que atrai o instinto de intervir para “atualizá-las”. Sem entender essas engrenagens sutis, as iniciativas podem ser equivocadas e contraproducentes.",
+      "Desafia o “esnobismo cronológico” (a crença de que o contemporâneo é sempre melhor) com uma longa digressão sobre o Tempo na filosofia e na ciência.",
+      "Reflete o inconformismo da casa com o que poderia ter feito melhor, para melhorar o processo de análise de forma contínua. Sem recomendações de ativos."
+    ],
+    "ativos": [
+      "Technos (investimento passado)"
+    ],
+    "tags": [
+      "autocrítica",
+      "processo",
+      "gestão"
+    ]
   }
 ]
