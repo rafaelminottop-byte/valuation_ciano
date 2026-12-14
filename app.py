@@ -457,6 +457,8 @@ _HERO = {
                  "Os lucros e o EBIT do Ibovespa e das Small Caps, somados ano a ano — subindo ou caindo, e por setor."),
     "📉 Macro": ("Panorama macro", "Indicadores econômicos",
                 "Selic, IPCA, juro real e câmbio — o pano de fundo que move os preços."),
+    "🏛️ Fiscal": ("Fiscal × Copom", "O fiscal e a Selic",
+                  "Primário, dívida e Focus fiscal; por onde isso chega no Copom; e o que a curva de juros já precifica."),
     "💵 Câmbio": ("Dólar e risco-país", "Câmbio",
                  "O real justo pelo diferencial de juros e pelo risco-Brasil, atualizado ao vivo."),
     "🌎 Estrangeiro": ("Fluxo de investidores", "Capital estrangeiro",
@@ -490,6 +492,7 @@ _ROTULO_NAV = {
     "🔮 Preditivo": "Preditivo",
     "📈 Lucros": "Lucros",
     "📉 Macro": "Macro",
+    "🏛️ Fiscal": "Fiscal",
     "💵 Câmbio": "Câmbio",
     "🌎 Estrangeiro": "Estrangeiro",
     "📰 Notícias": "Notícias",
@@ -2165,6 +2168,254 @@ def _aba_macro() -> None:
                 f"Focus com ano de referência {ref}. Fontes: Yahoo Finance, BLS (EUA) e "
                 "Banco Central do Brasil (SGS/Olinda). Cache de 24h."
             )
+
+
+_SINAL_FISCAL = {"aperta": ("pressiona o Copom", "#DC2626"), "neutro": ("neutro", "#D97706"),
+                 "alivia": ("alivia o Copom", "#16A34A")}
+_VEREDITO_FISCAL = {
+    "aperta": ("O fiscal está pressionando o Copom", "#DC2626",
+               "Os canais pelos quais o fiscal chega na Selic estão, na maioria, jogando contra cortes."),
+    "neutro": ("O fiscal está neutro para o Copom", "#D97706",
+               "Sinais nos dois sentidos: o fiscal não é, agora, o que decide a Selic."),
+    "alivia": ("O fiscal está aliviando o Copom", "#16A34A",
+               "Os canais fiscais estão abrindo espaço para a política monetária."),
+}
+
+
+def _chip_fiscal(estado: str | None) -> str:
+    rot, cor = _SINAL_FISCAL.get(estado, ("sem dado", "#94A3B8"))
+    return (f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:0.68rem;font-weight:600;'
+            f'color:#64748B;"><span style="width:7px;height:7px;border-radius:50%;background:{cor};"></span>'
+            f'{rot}</span>')
+
+
+def _metrica_fiscal(col, rotulo: str, valor: str, estado: str | None = None, sub: str = "", ajuda: str = None) -> None:
+    with col:
+        st.metric(rotulo, valor, help=ajuda)
+        partes = [p for p in (_chip_fiscal(estado) if estado else "", html.escape(sub) if sub else "") if p]
+        if partes:
+            st.markdown(f'<div style="margin-top:-10px;font-size:0.78rem;color:{COR_MUT};">'
+                        f'{" · ".join(partes)}</div>', unsafe_allow_html=True)
+
+
+def _reads_fiscal(d: dict, e: dict, lc: dict) -> list:
+    """Frases 'o que isso quer dizer para o Copom', só do que não é neutro."""
+    f, c, cv = d.get("fiscal", {}), d.get("copom", {}), d.get("curva", {})
+    ano = date.today().year
+    r = []
+    if e.get("esforco") == "aperta":
+        r.append(f"Para a dívida parar de subir seria preciso primário de {_pt(f['primario_estabilizador'])}% do PIB; "
+                 f"o Focus espera {_pt(f['focus'][str(ano + 1)]['primario'], 1, True)}% em {ano + 1}. "
+                 f"Faltam {_pt(f['esforco_faltante'])} p.p. do PIB.")
+    elif e.get("esforco") == "alivia":
+        r.append("O primário esperado já basta para estabilizar a dívida.")
+    if e.get("rev_divida") == "aperta":
+        r.append(f"O Focus subiu a dívida esperada para {ano + 1} em {_pt(f['focus_divida_rev'], 2)} p.p. em 4 semanas.")
+    elif e.get("rev_divida") == "alivia":
+        r.append(f"O Focus reduziu a dívida esperada para {ano + 1} em {_pt(-f['focus_divida_rev'], 2)} p.p. em 4 semanas.")
+    if e.get("expectativa") == "aperta":
+        r.append(f"Expectativa de IPCA de {ano + 2} em {_pt(c['ipca_t2'], 2)}%, acima da meta de 3%: "
+                 "expectativa desancorada é o principal motivo do Copom para não cortar.")
+    elif e.get("expectativa") == "alivia":
+        r.append(f"Expectativa de IPCA de {ano + 2} perto da meta ({_pt(c['ipca_t2'], 2)}%).")
+    dec = cv.get("decomposicao") or {}
+    if e.get("premio") == "aperta":
+        r.append(f"O juro de 5 anos subiu {_pt(dec['domestico'] * 100, 0)} bps por fatores domésticos nos últimos "
+                 f"{dec['pregoes']} pregões, além do que os Treasuries e o dólar explicam.")
+    elif e.get("premio") == "alivia":
+        r.append(f"O juro de 5 anos caiu {_pt(-dec['domestico'] * 100, 0)} bps por fatores domésticos nos últimos "
+                 f"{dec['pregoes']} pregões: o mercado está tirando prêmio do Brasil.")
+    if e.get("implicita") == "aperta":
+        r.append(f"Inflação implícita de 5 anos subiu {_pt(cv['implicita_5a_var'] * 100, 0)} bps no mês.")
+    elif e.get("implicita") == "alivia":
+        r.append(f"Inflação implícita de 5 anos caiu {_pt(-cv['implicita_5a_var'] * 100, 0)} bps no mês.")
+    if lc.get("acima_da_regra") is not None and lc["acima_da_regra"] > 1.5:
+        r.append(f"A Selic está {_pt(lc['acima_da_regra'])} p.p. acima da regra de Taylor: é a cautela extra que o "
+                 "Copom cobra pelo balanço de riscos, onde o fiscal pesa.")
+    return r
+
+
+def _aba_fiscal() -> None:
+    import fiscal as fs
+
+    if st.button("Atualizar dados fiscais", type="primary", key="fiscal_upd"):
+        with st.spinner("Buscando BC, Focus, Tesouro e Yahoo (o BC é lento, ~1 min)..."):
+            st.session_state.fiscal = fs.buscar_fiscal(usar_cache=False)
+    d = st.session_state.get("fiscal")
+    if d is None:
+        with st.spinner("Carregando fiscal, Focus e curva de juros (~1 min na 1ª vez)..."):
+            d = fs.buscar_fiscal()
+            st.session_state.fiscal = d
+    for a in d.get("avisos") or []:
+        st.warning(f"⚠️ Fonte fora do ar: {a}")
+
+    with st.expander("⚙️ Premissa da regra de Taylor", expanded=False):
+        neutro = st.number_input("Juro real neutro (%)", value=fs.JURO_NEUTRO_COPOM, step=0.25, key="fiscal_neutro",
+                                 help="O Copom passou a usar 5% em 2024. Mude para ver a Selic que a regra pede.")
+    f, c, cv = d.get("fiscal", {}), d.get("copom", {}), d.get("curva", {})
+    e = fs.estados(d)
+    lc = fs.leitura_copom(d, neutro)
+    chave, _ = fs.veredito(e)
+    rot, cor, sub = _VEREDITO_FISCAL[chave]
+    itens = "".join(f'<li style="margin-bottom:4px;">{html.escape(x)}</li>' for x in _reads_fiscal(d, e, lc)) \
+        or "<li>Dados insuficientes para uma leitura agora.</li>"
+    st.markdown(
+        f'<div style="background:{COR_CARD};border:1px solid {COR_BORDA};border-left:5px solid {cor};'
+        f'border-radius:12px;padding:16px 20px;margin:2px 0 6px;">'
+        f'<div style="font-size:0.7rem;letter-spacing:.12em;text-transform:uppercase;color:#64748B;font-weight:700;">'
+        f'Fiscal × Copom hoje</div>'
+        f'<div style="font-size:1.35rem;font-weight:800;color:{cor};">{rot}</div>'
+        f'<div style="font-size:0.9rem;color:{COR_MUT};margin-bottom:9px;">{html.escape(sub)}</div>'
+        f'<ul style="margin:0;padding-left:18px;font-size:0.92rem;line-height:1.55;color:#132244;">{itens}</ul></div>',
+        unsafe_allow_html=True)
+    st.caption("O fiscal chega na Selic por três canais que o Copom cita nas atas: expectativas de inflação, câmbio "
+               "e prêmio de risco na curva. O veredito soma esforço fiscal, revisão do Focus da dívida, expectativa "
+               "de IPCA, prêmio doméstico na curva e inflação implícita. Não é recomendação.")
+
+    ano = date.today().year
+    fo = f.get("focus") or {}
+    fx = lambda a, k: (fo.get(str(a)) or {}).get(k)
+
+    # ---- 1. o fiscal
+    st.markdown('<div class="ciano-label" style="margin-top:14px;">1 · O fiscal: números e expectativas</div>',
+                unsafe_allow_html=True)
+    c1, c2, c3, c4 = st.columns(4)
+    pr, ju, dv = f.get("primario_12m") or {}, f.get("juros_12m") or {}, f.get("divida") or {}
+    _metrica_fiscal(c1, "Primário 12 meses", f"{_pt(pr['valor'], 2, True)}% PIB" if pr else "—",
+                    sub=f"até {pr.get('data', '')}", ajuda="Setor público consolidado (BC, SGS 5793). + = superávit.")
+    _metrica_fiscal(c2, "Juros 12 meses", f"{_pt(ju['valor'], 1)}% PIB" if ju else "—",
+                    sub=f"nominal {_pt(f['nominal_12m']['valor'], 1)}% PIB" if f.get("nominal_12m") else "",
+                    ajuda="Juros nominais = déficit nominal (SGS 5727) − déficit primário (SGS 5793).")
+    _metrica_fiscal(c3, "Dívida bruta", f"{_pt(dv['valor'], 1)}% PIB" if dv else "—",
+                    sub=f"{_pt(dv['var_12m'], 1, True)} p.p. em 12 meses" if dv.get("var_12m") is not None else "",
+                    ajuda="Dívida bruta do governo geral (BC, SGS 13762).")
+    pe = f.get("primario_estabilizador")
+    _metrica_fiscal(c4, "Primário que estabiliza a dívida", f"{_pt(pe, 1)}% PIB" if pe is not None else "—",
+                    e.get("esforco"),
+                    f"Focus {ano + 1}: {_pt(fx(ano + 1, 'primario'), 1, True)}%" if fx(ano + 1, "primario") is not None else "",
+                    ajuda="d·(i − n)/(1 + n): dívida de hoje, taxa implícita = juros ÷ dívida, n = PIB e IPCA do "
+                          "Focus para o ano que vem. A diferença para o primário esperado é o esforço que falta.")
+    linhas = []
+    for a in (ano, ano + 1, ano + 2):
+        p, p4, dd, d4 = fx(a, "primario"), fx(a, "primario_4s"), fx(a, "divida"), fx(a, "divida_4s")
+        linhas.append({"Ano": str(a),
+                       "Primário esperado (% PIB)": None if p is None else round(p, 2),
+                       "Revisão 4 sem. (p.p.)": None if p is None or p4 is None else round(p - p4, 2),
+                       "Dívida bruta esperada (% PIB)": None if dd is None else round(dd, 1),
+                       "Revisão 4 sem. (p.p.) ": None if dd is None or d4 is None else round(dd - d4, 2)})
+    st.dataframe(pd.DataFrame(linhas), hide_index=True, use_container_width=True)
+    st.caption(f"Focus de {f.get('focus_data', '—')}. Revisão para cima da dívida "
+               f"{_chip_fiscal(e.get('rev_divida'))}", unsafe_allow_html=True)
+    if dv.get("serie"):
+        with st.expander("📈 Trajetória da dívida bruta e do primário"):
+            _grafico_trajetoria(dv["serie"], "Dívida bruta (% PIB)")
+            _grafico_trajetoria(pr.get("serie") or [], "Primário 12m (% PIB)")
+
+    # ---- 2. canais do Copom
+    st.markdown('<div class="ciano-label" style="margin-top:14px;">2 · Como chega no Copom</div>',
+                unsafe_allow_html=True)
+    c1, c2, c3, c4 = st.columns(4)
+    _metrica_fiscal(c1, f"IPCA esperado {ano + 2}", f"{_pt(c['ipca_t2'], 2)}%" if c.get("ipca_t2") is not None else "—",
+                    e.get("expectativa"),
+                    f"{ano + 1}: {_pt(c['ipca_t1'], 2)}%" if c.get("ipca_t1") is not None else "",
+                    ajuda="Mediana do Focus. Meta contínua de 3%. Expectativa longa desancorada é o canal "
+                          "mais direto do fiscal para a Selic.")
+    hz = c.get("ipca_horizonte")
+    _metrica_fiscal(c2, "IPCA no horizonte relevante", f"{_pt(hz, 2)}%" if hz is not None else "—",
+                    sub="18 meses à frente",
+                    ajuda=f"IPCA de 12 meses terminando ~18 meses à frente, montado com o Focus de {ano + 1} e "
+                          f"{ano + 2} (peso {_pt((c.get('horizonte_peso_t2') or 0) * 100, 0)}% em {ano + 2}).")
+    tay, acima = lc.get("taylor"), lc.get("acima_da_regra")
+    _metrica_fiscal(c3, "Selic pela regra de Taylor", f"{_pt(tay, 2)}%" if tay is not None else "—",
+                    sub=f"Selic {_pt(c['selic'], 2)}% ({_pt(acima, 1, True)} p.p.)" if acima is not None else "",
+                    ajuda=f"Juro neutro {_pt(neutro, 2)}% + expectativa no horizonte + 0,5 × (expectativa − meta). "
+                          "Hiato considerado zero. Selic acima da regra = cautela extra do Copom.")
+    jr = lc.get("juro_real_ex_ante")
+    _metrica_fiscal(c4, "Juro real ex-ante", f"{_pt(jr, 1)}%" if jr is not None else "—",
+                    sub=f"neutro {_pt(neutro, 1)}%",
+                    ajuda="Selic ÷ IPCA esperado para os próximos 12 meses (Focus do ano que vem).")
+    reun = c.get("reunioes") or []
+    if reun:
+        sf = c.get("selic_focus") or {}
+        st.caption("**Focus: Selic por reunião do Copom** — " + " · ".join(
+            f"{r['reuniao']}: {_pt(r['selic'], 2)}%" for r in reun[:6]) +
+            (f" · fim de {ano + 1}: {_pt(sf[str(ano + 1)], 2)}%" if sf.get(str(ano + 1)) is not None else ""))
+    st.caption("O câmbio é o terceiro canal: o prêmio do dólar sobre o preço justo está na aba Macro (O fiscal também "
+               "está no preço) e na aba Câmbio.")
+
+    # ---- 3. curva
+    st.markdown('<div class="ciano-label" style="margin-top:14px;">3 · A curva: o que o mercado precifica</div>',
+                unsafe_allow_html=True)
+    hj, mm = cv.get("hoje") or {}, cv.get("mes_antes") or {}
+    def taxa(k):
+        v, v0 = hj.get(k), mm.get(k)
+        return ("—", "") if v is None else (f"{_pt(v, 2)}%", f"{_pt((v - v0) * 100, 0, True)} bps no mês" if v0 is not None else "")
+    c1, c2, c3, c4 = st.columns(4)
+    for col, k, nome in ((c1, "pre_2", "Prefixado 2 anos"), (c2, "pre_5", "Prefixado 5 anos"),
+                         (c3, "real_5", "NTN-B 5 anos"), (c4, "real_10", "NTN-B 10 anos")):
+        v, s = taxa(k)
+        _metrica_fiscal(col, nome, v, sub=s, ajuda="Taxa do Tesouro Direto interpolada no prazo (compra, manhã). "
+                                                   "Tem um pequeno spread de varejo sobre o mercado de DI.")
+    c1, c2, c3 = st.columns(3)
+    imp = cv.get("implicita_5a")
+    _metrica_fiscal(c1, "Inflação implícita 5 anos", f"{_pt(imp, 2)}%" if imp is not None else "—", e.get("implicita"),
+                    f"{_pt(cv['implicita_5a_var'] * 100, 0, True)} bps no mês" if cv.get("implicita_5a_var") is not None else "",
+                    ajuda="Fisher entre o prefixado e a NTN-B de 5 anos. Inclui prêmio de risco de inflação.")
+    inc = cv.get("inclinacao_2_5")
+    _metrica_fiscal(c2, "Inclinação 2 → 5 anos", f"{_pt(inc * 100, 0, True)} bps" if inc is not None else "—",
+                    ajuda="Prefixado 5 anos − 2 anos. Positiva e subindo = mercado cobrando prazo/risco.")
+    dec = cv.get("decomposicao") or {}
+    _metrica_fiscal(c3, "Prêmio doméstico no juro de 5 anos",
+                    f"{_pt(dec['domestico'] * 100, 0, True)} bps" if dec else "—", e.get("premio"),
+                    (f"{dec.get('pregoes', '')} pregões até {dec.get('ate', '')}; últimos 20: "
+                     f"{_pt(sum(list((dec.get('diario') or {}).values())[-20:]) * 100, 0, True)} bps") if dec else "",
+                    ajuda="Variação do prefixado de 5 anos que os Treasuries de 10 anos e o dólar global (DXY) não "
+                          "explicam, por regressão diária no ano anterior. É onde a notícia fiscal aparece primeiro.")
+    if dec:
+        g1, g2 = st.columns([1, 1.4])
+        with g1:
+            barras = pd.DataFrame({"Fonte": ["Treasuries", "Dólar global", "Doméstico", "Total"],
+                                   "bps": [dec["mundo"] * 100, dec["dolar"] * 100, dec["domestico"] * 100,
+                                           dec["total"] * 100]})
+            st.altair_chart(
+                alt.Chart(barras).mark_bar().encode(
+                    y=alt.Y("Fonte:N", sort=None, title=None),
+                    x=alt.X("bps:Q", title=f"bps no juro de 5 anos ({dec['de']} a {dec['ate']})"),
+                    color=alt.condition("datum.bps > 0", alt.value("#DC2626"), alt.value("#16A34A")),
+                    tooltip=["Fonte", alt.Tooltip("bps:Q", format="+.0f")])
+                .properties(height=170).configure_view(strokeWidth=0).configure(background="rgba(0,0,0,0)"),
+                use_container_width=True)
+            st.caption(f"Sensibilidade estimada: {_pt(dec['beta_ust'], 2)} p.p. por p.p. de Treasury. "
+                       "O total também inclui a tendência média do período.")
+        with g2:
+            _grafico_trajetoria(dec.get("serie") or [], "Prêmio doméstico acumulado (p.p.)")
+            st.caption("Prêmio doméstico acumulado no período, em p.p.")
+    if cv.get("serie"):
+        with st.expander("📈 Prefixado e NTN-B de 5 anos, último ano"):
+            s = pd.DataFrame(cv["serie"])
+            s["dt"] = pd.to_datetime(s["data"], dayfirst=True)
+            s = s.melt(id_vars=["dt", "data"], value_vars=["pre_5", "real_5"], var_name="curva", value_name="taxa")
+            s["curva"] = s["curva"].map({"pre_5": "Prefixado 5a", "real_5": "NTN-B 5a"})
+            st.altair_chart(alt.Chart(s).mark_line().encode(
+                x=alt.X("dt:T", title=None), y=alt.Y("taxa:Q", title="% a.a.", scale=alt.Scale(zero=False)),
+                color=alt.Color("curva:N", title=None, scale=alt.Scale(range=[COR_ACCENT, COR_GOLD])),
+                tooltip=["data", "curva", alt.Tooltip("taxa:Q", format=".2f")]).properties(height=220),
+                use_container_width=True)
+
+    # ---- 4. notícias
+    ev = d.get("eventos") or []
+    if ev:
+        st.markdown('<div class="ciano-label" style="margin-top:14px;">4 · Notícias fiscais e a reação da curva</div>',
+                    unsafe_allow_html=True)
+        st.caption("Manchetes dos últimos 30 dias (Google News). Ao lado, o prêmio doméstico do juro de 5 anos no dia "
+                   "da notícia, em bps: o dia inteiro, não só a notícia.")
+        tab = pd.DataFrame([{"Data": x.get("data"), "Manchete": x.get("titulo"), "Fonte": x.get("fonte"),
+                             "Prêmio doméstico no dia (bps)": None if x.get("premio_dia") is None
+                             else round(x["premio_dia"] * 100, 1), "Link": x.get("link")} for x in ev])
+        st.dataframe(tab, hide_index=True, use_container_width=True,
+                     column_config={"Link": st.column_config.LinkColumn("Link", display_text="abrir")})
+    st.caption(f"Fontes: BC (SGS e Focus/Olinda), Tesouro Transparente, Yahoo Finance, Google News. "
+               f"Atualizado em {d.get('gerado_em', '—')}; cache de 12h.")
 
 
 def _bloco_expectativa_lucro() -> None:
@@ -5571,7 +5822,7 @@ def main() -> None:
     paginas_analise = [p for p in ["🔎 Empresa", "📊 Screener", "⭐ Carteira", "🏅 Ranking"]
                        if p not in abas_guardadas]
     paginas_mercado = [p for p in ["🧭 Decisão", "📍 POSITION", "🔀 Cenários", "🐂 Boi", "🔮 Preditivo", "📈 Lucros", "📉 Macro",
-                                   "💵 Câmbio", "🌎 Estrangeiro", "🏢 FII"] if p not in abas_guardadas]
+                                   "🏛️ Fiscal", "💵 Câmbio", "🌎 Estrangeiro", "🏢 FII"] if p not in abas_guardadas]
     paginas_acomp = [p for p in ["📰 Notícias", "🏦 Gestoras", "🔔 Gatilhos", "🗂️ Acompanhamento"]
                      if p not in abas_guardadas]
     ordem = paginas_analise + paginas_mercado + paginas_acomp
@@ -5625,7 +5876,7 @@ def main() -> None:
             "🧭 Decisão": _aba_decisao, "📍 POSITION": _aba_position,
             "🔀 Cenários": _aba_cenarios, "🐂 Boi": _aba_boi, "🔮 Preditivo": _aba_preditivo,
             "📈 Lucros": _aba_lucros,
-            "📉 Macro": _aba_macro, "💵 Câmbio": _aba_cambio,
+            "📉 Macro": _aba_macro, "🏛️ Fiscal": _aba_fiscal, "💵 Câmbio": _aba_cambio,
             "🌎 Estrangeiro": _aba_estrangeiro, "🏢 FII": _aba_fii,
             "📰 Notícias": _aba_noticias, "🏦 Gestoras": _aba_gestoras,
             "🔔 Gatilhos": _aba_gatilhos,
