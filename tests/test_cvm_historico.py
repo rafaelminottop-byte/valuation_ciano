@@ -20,7 +20,7 @@ def test_historico_liga_ticker_ao_cnpj_e_ordena_os_anos():
     h = cvm.historico("cicl4", CACHE)
     assert h["nome"] == "CICLICA S.A."
     assert list(h["anos"]) == [2013, 2014, 2015, 2016, 2017]
-    assert h["anos"][2016] == {"ebit": 8.0, "lucro": None, "desp_fin": None}
+    assert h["anos"][2016] == {"receita": None, "ebit": 8.0, "lucro": None, "desp_fin": None}
 
 
 def test_ticker_desconhecido_devolve_vazio():
@@ -53,3 +53,32 @@ def test_cobertura_dos_juros_compara_ebit_com_despesa_financeira():
     assert c[2021]["cobertura"] == pytest.approx(0.5) and not c[2021]["cobre"]
     assert c[2022]["cobertura"] is None and c[2022]["cobre"]
     assert 2023 not in c
+
+
+CACHE_REC = {"tickers": {"CICL3": "11"}, "empresas": {"11": {"nome": "CICLICA S.A.", "anos": {
+    "2013": {"receita": 100.0, "ebit": 20.0, "lucro": 10.0},   # margem 20% / 10%
+    "2014": {"receita": 100.0, "ebit": -10.0, "lucro": -15.0}, # fundo do ciclo
+    "2015": {"receita": 0.0, "ebit": 5.0},                     # receita zero: fica de fora
+    "2016": {"receita": 200.0, "ebit": 60.0, "lucro": 40.0},   # 30% / 20%
+    "2017": {"ebit": 99.0}}}}}                                 # sem receita: fica de fora
+
+
+def test_margem_media_pesa_cada_ano_igual_e_ignora_receita_invalida():
+    h = cvm.historico("CICL3", CACHE_REC)
+    m = cvm.margem_normalizada(h, 99, "ebit")
+    assert m["anos"] == [2013, 2014, 2016]
+    assert m["margem"] == pytest.approx((0.20 - 0.10 + 0.30) / 3)
+    assert m["negativos"] == 1
+    assert m["minima"] == pytest.approx(-0.10) and m["maxima"] == pytest.approx(0.30)
+    assert cvm.margem_normalizada(h, 2, "ebit")["anos"] == [2014, 2016]
+    assert cvm.margem_normalizada(h, 99, "lucro")["margem"] == pytest.approx((0.10 - 0.15 + 0.20) / 3)
+
+
+def test_receita_e_cache_antigo():
+    h = cvm.historico("CICL3", CACHE_REC)
+    assert cvm.tem_receita(h)
+    assert cvm.receita_ultimo_ano(h) == (2016, 200.0)
+    antigo = cvm.historico("CICL3", CACHE)
+    assert not cvm.tem_receita(antigo)
+    assert cvm.margem_normalizada(antigo, 10)["margem"] is None
+    assert cvm.receita_ultimo_ano(antigo) == (None, None)
