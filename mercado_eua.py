@@ -330,3 +330,44 @@ def rankear_eua(
     if not out.empty:
         out = out.sort_values("upside_pct", ascending=False).reset_index(drop=True)
     return out
+
+
+def cagr_serie(serie: dict) -> float | None:
+    """Crescimento anual composto de uma série {ano: valor}; None se não der para calcular
+    (menos de 2 anos, ou ponta inicial/final não positiva)."""
+    anos = sorted(serie)
+    if len(anos) < 2:
+        return None
+    ini, fim = serie[anos[0]], serie[anos[-1]]
+    if ini is None or fim is None or ini <= 0 or fim <= 0:
+        return None
+    return (fim / ini) ** (1.0 / (anos[-1] - anos[0])) - 1.0
+
+
+def _crescimento_estimado(tk, periodo: str, tabela: str = "earnings_estimate"):
+    try:
+        t = getattr(tk, tabela)
+        v = float(t.loc[periodo, "growth"])
+        return v if v == v else None
+    except Exception:  # noqa: BLE001 - Yahoo sem estimativa para o papel
+        return None
+
+
+def buscar_crescimento_eua(ticker: str) -> dict:
+    """Três leituras de crescimento de uma ação americana, todas em fração ao ano.
+
+    - historico_ebit / historico_lucro / historico_receita: CAGR do demonstrativo anual do Yahoo
+      (só ~4 anos disponíveis, então é uma leitura curta).
+    - analistas_ano_atual / analistas_prox_ano: crescimento do lucro por ação estimado pelos analistas.
+    Qualquer item que o Yahoo não traga fica None.
+    """
+    tk = yf.Ticker(ticker.strip().upper())
+    fin = tk.financials
+    out = {
+        "historico_ebit": cagr_serie(_linha_demonstrativo(fin, ["EBIT", "Operating Income"])[1]),
+        "historico_lucro": cagr_serie(_linha_demonstrativo(fin, ["Net Income"])[1]),
+        "historico_receita": cagr_serie(_linha_demonstrativo(fin, ["Total Revenue", "Operating Revenue"])[1]),
+        "analistas_ano_atual": _crescimento_estimado(tk, "0y"),
+        "analistas_prox_ano": _crescimento_estimado(tk, "+1y"),
+    }
+    return out

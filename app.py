@@ -611,7 +611,8 @@ _SETOR_ROTULO = {
 def _render_resultado(ticker: str, preco_atual: float, resultado_ebit: dict,
                       resultado_lpa: dict = None, moeda: str = "R$",
                       tma_lucro: float = None, tma_ebit: float = None,
-                      tem_lpa: bool = True, extras: list = None) -> None:
+                      tem_lpa: bool = True, extras: list = None,
+                      mostrar_tir: bool = True, titulo: str = "Resultado") -> None:
     """Caixa única: cenários (colunas) × métodos LPA/EBIT (linhas) + TIR implícita.
 
     `extras`: linhas a mais, (rótulo, sub, resultado) — sem TIR implícita (comparação por múltiplo)."""
@@ -622,7 +623,8 @@ def _render_resultado(ticker: str, preco_atual: float, resultado_ebit: dict,
             _celula((resultado or {}).get("resultados", {}).get(c), preco_atual, moeda)
             for c in cenarios
         )
-        tma_td = _celula_tma(tma_impl) if mostrar_tma else '<td><span class="na">—</span></td>'
+        tma_td = ("" if not mostrar_tir else
+                  _celula_tma(tma_impl) if mostrar_tma else '<td><span class="na">—</span></td>')
         return f"<tr><th>{rotulo}<small>{sub}</small></th>{celulas}{tma_td}</tr>"
 
     cabecalho = "".join(f"<th>{c.capitalize()}</th>" for c in cenarios)
@@ -630,7 +632,7 @@ def _render_resultado(ticker: str, preco_atual: float, resultado_ebit: dict,
         '<div class="ciano-matriz-wrap">'
         '<table class="ciano-matriz">'
         '<thead><tr><th style="text-align:left;">Preço justo por ação</th>'
-        f'{cabecalho}<th>TIR implícita</th></tr></thead>'
+        f'{cabecalho}{"<th>TIR implícita</th>" if mostrar_tir else ""}</tr></thead>'
         "<tbody>"
         + linha("Método LPA", "sobre o lucro líquido", resultado_lpa, tma_lucro, tem_lpa)
         + linha("Método EBIT", "sobre o EBIT", resultado_ebit, tma_ebit, True)
@@ -638,13 +640,14 @@ def _render_resultado(ticker: str, preco_atual: float, resultado_ebit: dict,
         + "</tbody></table></div>"
     )
 
-    st.markdown('<div class="ciano-label">Resultado</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ciano-label">{titulo}</div>', unsafe_allow_html=True)
     st.markdown(
         f'<div class="ciano-preco">{ticker} — preço atual <b>{moeda} {_fmt_brl(preco_atual)}</b></div>',
         unsafe_allow_html=True,
     )
     st.markdown(tabela, unsafe_allow_html=True)
-    st.caption(
+    if mostrar_tir:
+      st.caption(
         "Cada célula: preço justo por ação e o upside sobre o preço atual. "
         "**TIR implícita** = o retorno anual que o mercado precisa estar exigindo para a ação "
         "valer o preço de hoje (cenário intermediário) — é o desconto que ele impõe. "
@@ -1121,6 +1124,9 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
             nome = emp.get("nome") or emp["ticker"]
             st.caption(f"🇺🇸 {nome} — Yahoo Finance · TMA em dólar de "
                        f"{PREMISSAS_EUA['tma']*100:.0f}% a.a. (a TMA da barra lateral vale só para a B3).")
+
+        if eua:
+            _bloco_valuation_projetado(emp, lpa, cenarios_uso["intermediario"], comuns)
 
         _render_estimado_realizado_empresa(emp["ticker"], eua)
 
@@ -5045,6 +5051,56 @@ def _aba_cambio() -> None:
                "é mais lento e previsível que o risco. Subiu forte no ciclo de alta da Selic (2021-22) e segue "
                "alto hoje. Compare com o dólar acima: o carry importa, mas o risco manda.")
     st.caption("Leitura educacional da relação juro-risco-câmbio, não recomendação de investimento.")
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _crescimento_eua_cache(ticker: str) -> dict:
+    from mercado_eua import buscar_crescimento_eua
+
+    return buscar_crescimento_eua(ticker)
+
+
+def _bloco_valuation_projetado(emp: dict, lpa, cenario_inter: dict, comuns: dict) -> None:
+    """Segundo formato (só EUA): mesmo motor, mas o crescimento da fase 1 vem do histórico e dos analistas."""
+    from valuation_crescimento import crescimento_analistas, montar_cenarios_crescimento
+
+    st.markdown('<div class="ciano-label">Valuation com crescimento projetado</div>', unsafe_allow_html=True)
+    try:
+        cr = _crescimento_eua_cache(emp["ticker"])
+    except Exception as e:  # noqa: BLE001
+        st.caption(f"Sem dados de crescimento no Yahoo para {emp['ticker']}: {str(e)[:80]}")
+        return
+    base_ebit = emp.get("base", "EBIT") != "Lucro"
+    g_hist = cr["historico_ebit"] if base_ebit else cr["historico_lucro"]
+    g_an = crescimento_analistas(cr["analistas_ano_atual"], cr["analistas_prox_ano"])
+    pct = lambda x: "—" if x is None else f"{x * 100:.0f}%".replace(".", ",")
+    st.markdown(
+        '<div style="font-size:0.93rem;color:#132244;line-height:1.6;">'
+        f'Receita (histórico anual): <b>{pct(cr["historico_receita"])}</b> ao ano · '
+        f'{"EBIT" if base_ebit else "Lucro"} (histórico anual): <b>{pct(g_hist)}</b> ao ano · '
+        f'Analistas, lucro por ação: <b>{pct(cr["analistas_ano_atual"])}</b> (ano atual) e '
+        f'<b>{pct(cr["analistas_prox_ano"])}</b> (próximo ano)</div>',
+        unsafe_allow_html=True)
+    teto = st.number_input("Teto de crescimento (% ao ano, fase 1)", min_value=5, max_value=100, value=30,
+                           step=5, key=f"teto_cresc_{emp['ticker']}") / 100.0
+    cen = montar_cenarios_crescimento(g_hist, g_an, cenario_inter.get("crescimento_fase_2", 0.0), teto)
+    if not cen:
+        st.caption("O Yahoo não trouxe crescimento (histórico nem de analistas) para esta empresa.")
+        return
+    novos = dict(comuns, cenarios=cen)
+    res_ebit = calcular_valuation_completo(
+        ticker=emp["ticker"], ebit_atual=emp["ebit_por_acao"], **{k: v for k, v in novos.items()},
+        conversao_ebit_lucro=conversao_por_base(emp.get("base", "EBIT")))
+    res_lpa = (calcular_valuation_completo(
+        ticker=emp["ticker"], ebit_atual=lpa, **novos, conversao_ebit_lucro=conversao_por_base("Lucro"))
+        if lpa and lpa > 0 else None)
+    _render_resultado(emp["ticker"], emp["preco_atual"], res_ebit, res_lpa, moeda="US$",
+                      tem_lpa=res_lpa is not None, mostrar_tir=False, titulo="Crescimento projetado")
+    st.caption(
+        "Mesmo motor e mesma TMA do método acima; só muda o crescimento dos primeiros anos, que vem do que a "
+        "empresa entregou (histórico anual, curto: o Yahoo traz ~4 anos) e do que os analistas esperam (média dos "
+        f"próximos 2 anos), limitado ao teto de {teto * 100:.0f}% ao ano. Crescimento alto por 5 anos seguidos "
+        "raramente se sustenta: leia como o cenário em que a projeção se confirma, não como o preço justo.")
 
 
 def _bloco_crescimento_implicito(emp: dict, lpa, cenario: dict, tma: float, retorno_alvo: float,
