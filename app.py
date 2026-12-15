@@ -5081,8 +5081,14 @@ def _bloco_valuation_projetado(emp: dict, lpa, cenario_inter: dict, comuns: dict
         f'Analistas, lucro por ação: <b>{pct(cr["analistas_ano_atual"])}</b> (ano atual) e '
         f'<b>{pct(cr["analistas_prox_ano"])}</b> (próximo ano)</div>',
         unsafe_allow_html=True)
-    teto = st.number_input("Teto de crescimento (% ao ano, fase 1)", min_value=5, max_value=100, value=30,
-                           step=5, key=f"teto_cresc_{emp['ticker']}") / 100.0
+    with st.form(f"form_teto_{emp['ticker']}"):
+        teto_pct = st.number_input("Teto de crescimento (% ao ano, fase 1)", min_value=5, max_value=100,
+                                   value=30, step=5)
+        st.form_submit_button("Recalcular")
+    teto = teto_pct / 100.0
+    if g_an is None:
+        _crescimento_eua_cache.clear()   # não guarda a falha: a próxima consulta tenta de novo
+        st.caption("⚠️ O Yahoo não entregou a projeção dos analistas nesta consulta; só o cenário Histórico é mostrado.")
     cen = montar_cenarios_crescimento(g_hist, g_an, cenario_inter.get("crescimento_fase_2", 0.0), teto)
     if not cen:
         st.caption("O Yahoo não trouxe crescimento (histórico nem de analistas) para esta empresa.")

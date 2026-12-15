@@ -344,13 +344,17 @@ def cagr_serie(serie: dict) -> float | None:
     return (fim / ini) ** (1.0 / (anos[-1] - anos[0])) - 1.0
 
 
-def _crescimento_estimado(tk, periodo: str, tabela: str = "earnings_estimate"):
-    try:
-        t = getattr(tk, tabela)
-        v = float(t.loc[periodo, "growth"])
-        return v if v == v else None
-    except Exception:  # noqa: BLE001 - Yahoo sem estimativa para o papel
-        return None
+def _crescimento_estimado(tk, periodo: str):
+    """Crescimento esperado do lucro por ação pelos analistas, em fração. Tenta duas tabelas do Yahoo
+    (a primeira pode falhar em servidores em nuvem); None se nenhuma trouxer."""
+    for tabela, coluna in (("earnings_estimate", "growth"), ("growth_estimates", "stockTrend")):
+        try:
+            v = float(getattr(tk, tabela).loc[periodo, coluna])
+            if v == v:
+                return v
+        except Exception:  # noqa: BLE001 - Yahoo sem estimativa para o papel
+            continue
+    return None
 
 
 def buscar_crescimento_eua(ticker: str) -> dict:
