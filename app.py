@@ -1009,6 +1009,8 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
                         "problemas_dado": checar_12m(ticker),
                         "cresc_receita_5a": (float(pd.to_numeric(linha["cresc_receita_5a"], errors="coerce").iloc[0])
                                              if not linha.empty and "cresc_receita_5a" in linha else None),
+                        "margem_ebit": (float(pd.to_numeric(linha["margem_ebit"], errors="coerce").iloc[0])
+                                        if not linha.empty and "margem_ebit" in linha else None),
                     }
                 except Exception as e:  # noqa: BLE001 - mostra o erro na UI
                     st.error(f"Não foi possível buscar {ticker}: {e}")
@@ -1223,10 +1225,10 @@ def _bloco_divida_juros(emp: dict) -> None:
 
 
 def _bloco_ebit_normalizado(emp: dict, comuns: dict) -> None:
-    """EBIT anual desde 2010 (CVM) e o valor justo com o EBIT médio, para empresas de ciclo."""
+    """EBIT e lucro anuais desde 2010 (CVM) e o valor justo com a MARGEM média do ciclo × receita de hoje."""
     import cvm_historico as cvm
 
-    with st.expander("EBIT de 2010 até hoje (CVM) e valor com o EBIT médio do ciclo"):
+    with st.expander("EBIT e lucro de 2010 até hoje (CVM) e valor com a margem média do ciclo"):
         try:
             h = cvm.historico(emp["ticker"])
         except Exception as e:  # noqa: BLE001
@@ -1253,29 +1255,82 @@ def _bloco_ebit_normalizado(emp: dict, comuns: dict) -> None:
 
         acoes = emp.get("acoes")
         if not acoes:
-            st.caption("Sem número de ações nessa busca; o valor com EBIT médio não pôde ser calculado.")
+            st.caption("Sem número de ações nessa busca; o valor com a margem média não pôde ser calculado.")
             return
-        linhas = []
-        for rot, n in (("EBIT de hoje", 0), ("Média de 5 anos", 5), ("Média de 10 anos", 10), ("Média desde 2010", 99)):
-            if n == 0:
-                fluxo = emp["ebit_por_acao"]
-                extra = ""
-            else:
-                nm = cvm.ebit_normalizado(h, n)
-                if not nm["media"] or nm["media"] <= 0:
-                    continue
-                fluxo = nm["media"] / acoes
-                extra = f"{nm['n']} anos, {nm['negativos']} negativos"
-            r = calcular_valuation_completo(ticker=emp["ticker"], ebit_atual=fluxo, **comuns)
+
+        def _valor(fluxo_acao: float, conversao: float):
+            r = calcular_valuation_completo(ticker=emp["ticker"], ebit_atual=fluxo_acao, **comuns,
+                                            conversao_ebit_lucro=conversao)
             ref = "intermediario" if "intermediario" in r["resultados"] else list(r["resultados"])[0]
-            res = r["resultados"][ref]
-            linhas.append({"EBIT usado": rot, "EBIT por ação (R$)": round(fluxo, 2),
+            return r["resultados"][ref]
+
+        janelas = (("Média de 5 anos", 5), ("Média de 10 anos", 10), ("Média desde 2010", 99))
+
+        # Cache antigo (sem a receita, conta 3.01): mantém a média do EBIT em reais, com aviso.
+        if not cvm.tem_receita(h):
+            linhas = []
+            for rot, n in (("EBIT de hoje", 0),) + janelas:
+                if n == 0:
+                    fluxo, extra = emp["ebit_por_acao"], ""
+                else:
+                    nm = cvm.ebit_normalizado(h, n)
+                    if not nm["media"] or nm["media"] <= 0:
+                        continue
+                    fluxo, extra = nm["media"] / acoes, f"{nm['n']} anos, {nm['negativos']} negativos"
+                res = _valor(fluxo, 0.66)
+                linhas.append({"EBIT usado": rot, "EBIT por ação (R$)": round(fluxo, 2),
+                               "Valor justo (R$)": round(res.valuation_final_por_acao, 2),
+                               "Upside": f"{res.upside_percentual:+.0f}%", "Anos usados": extra})
+            if linhas:
+                st.dataframe(pd.DataFrame(linhas).set_index("EBIT usado"), use_container_width=True)
+            st.caption("⚠️ O cache da CVM ainda não tem a receita: a média acima é do EBIT em reais nominais "
+                       "e subestima (inflação e crescimento). Para usar a margem média, atualize o cache: "
+                       "``py -c \"import cvm_historico as c; c.construir_cache(True)\"``.")
+            return
+
+        # Receita de hoje: 12 meses do Fundamentus (EBIT ÷ margem EBIT); senão, o último anual da CVM.
+        ebit_total = emp["ebit_por_acao"] * acoes
+        m_hoje = emp.get("margem_ebit")
+        if m_hoje and m_hoje > 0 and ebit_total > 0:
+            receita, fonte_rec = ebit_total / m_hoje, "12 meses (Fundamentus)"
+        else:
+            ano_r, receita = cvm.receita_ultimo_ano(h)
+            fonte_rec = f"{ano_r} (CVM)"
+        if not receita:
+            st.caption("Sem receita para aplicar a margem média.")
+            return
+
+        lpa = emp.get("lpa")
+        bases = [("EBIT", "ebit", emp["ebit_por_acao"], 0.66)]
+        if lpa is not None:
+            bases.append(("Lucro", "lucro", lpa, 1.0))   # lucro já é depois do imposto
+        linhas = []
+        for nome_base, campo, fluxo_hoje, conv in bases:
+            res = _valor(fluxo_hoje, conv)
+            linhas.append({"Base": nome_base, "Fluxo usado": "Hoje (12 meses)",
+                           "Margem": f"{fluxo_hoje * acoes / receita * 100:.1f}%",
+                           "Por ação (R$)": round(fluxo_hoje, 2),
                            "Valor justo (R$)": round(res.valuation_final_por_acao, 2),
-                           "Upside": f"{res.upside_percentual:+.0f}%", "Anos usados": extra})
-        if linhas:
-            st.dataframe(pd.DataFrame(linhas).set_index("EBIT usado"), use_container_width=True)
-        st.caption("Mesmo motor e mesmas premissas do resultado acima; só muda o EBIT de partida. "
-                   "Se a empresa tem dívida alta, o EBIT não é todo do acionista.")
+                           "Upside": f"{res.upside_percentual:+.0f}%", "Anos usados": ""})
+            for rot, n in janelas:
+                nm = cvm.margem_normalizada(h, n, campo)
+                if nm["margem"] is None or nm["margem"] <= 0:
+                    continue
+                fluxo = nm["margem"] * receita / acoes
+                res = _valor(fluxo, conv)
+                linhas.append({"Base": nome_base, "Fluxo usado": f"Margem {rot.lower()}",
+                               "Margem": f"{nm['margem'] * 100:.1f}% (de {nm['minima'] * 100:.0f}% a "
+                                         f"{nm['maxima'] * 100:.0f}%)",
+                               "Por ação (R$)": round(fluxo, 2),
+                               "Valor justo (R$)": round(res.valuation_final_por_acao, 2),
+                               "Upside": f"{res.upside_percentual:+.0f}%",
+                               "Anos usados": f"{nm['n']} anos, {nm['negativos']} negativos"})
+        st.dataframe(pd.DataFrame(linhas).set_index(["Base", "Fluxo usado"]), use_container_width=True)
+        st.caption(f"Margem média do período × receita de hoje ({fonte_rec}: R$ {receita / 1e9:.1f} bi). "
+                   "A margem tira o efeito da inflação e do crescimento, então a média desde 2010 (2 ciclos ou "
+                   "mais para qualquer commodity) é comparável com hoje. Margem de hoje acima da média = "
+                   "perto do pico do ciclo; abaixo = perto do fundo. Mesmo motor e premissas do resultado acima. "
+                   "Se a empresa tem dívida alta, confie mais na linha do lucro.")
 
 
 def _screener_crescimento() -> None:

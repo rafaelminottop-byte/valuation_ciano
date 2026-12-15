@@ -9,7 +9,7 @@ Fontes (públicas):
 - DFP / DRE consolidada: https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/
 - FCA / valores mobiliários (liga o ticker ao CNPJ): https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/
 
-Contas usadas: 3.05 (resultado antes do resultado financeiro e dos tributos = EBIT),
+Contas usadas: 3.01 (receita líquida), 3.05 (resultado antes do resultado financeiro e dos tributos = EBIT),
 3.06.02 (despesas financeiras) e 3.11 (lucro líquido consolidado). Bancos e seguradoras têm DRE diferente: para eles o EBIT
 não faz sentido e o histórico vem marcado como ``financeira``.
 """
@@ -56,7 +56,7 @@ def _ler_dfp(ano: int, req) -> list[dict]:
     df = pd.read_csv(z.open(f"dfp_cia_aberta_DRE_con_{ano}.csv"), sep=";", encoding="latin1",
                      decimal=",", dtype={"CNPJ_CIA": str, "CD_CONTA": str})
     ordem = df["ORDEM_EXERC"].str.upper().str.replace("Ú", "U", regex=False)
-    df = df[ordem.str.startswith("ULT") & df["CD_CONTA"].isin(["3.05", "3.11", "3.06.02"])]
+    df = df[ordem.str.startswith("ULT") & df["CD_CONTA"].isin(["3.01", "3.05", "3.11", "3.06.02"])]
     linhas = []
     for _, x in df.iterrows():
         esc = 1000.0 if str(x["ESCALA_MOEDA"]).upper().startswith("MIL") else 1.0
@@ -64,7 +64,8 @@ def _ler_dfp(ano: int, req) -> list[dict]:
         if v is None:
             continue
         linhas.append({"cnpj": x["CNPJ_CIA"], "nome": x["DENOM_CIA"], "ano": ano,
-                       "conta": {"3.05": "ebit", "3.11": "lucro", "3.06.02": "desp_fin"}[x["CD_CONTA"]],
+                       "conta": {"3.01": "receita", "3.05": "ebit", "3.11": "lucro",
+                                  "3.06.02": "desp_fin"}[x["CD_CONTA"]],
                        "valor": v * esc})
     return linhas
 
@@ -139,7 +140,7 @@ def historico(ticker: str, cache: dict | None = None) -> dict:
     e = (c.get("empresas") or {}).get(cnpj) if cnpj else None
     if not e:
         return {}
-    anos = {int(a): {"ebit": _num(v.get("ebit")), "lucro": _num(v.get("lucro")),
+    anos = {int(a): {"receita": _num(v.get("receita")), "ebit": _num(v.get("ebit")), "lucro": _num(v.get("lucro")),
                      "desp_fin": _num(v.get("desp_fin"))}   # despesa financeira (conta 3.06.02), vem negativa na DRE
             for a, v in e["anos"].items()}
     return {"nome": e["nome"], "cnpj": cnpj, "anos": dict(sorted(anos.items()))}
@@ -153,6 +154,37 @@ def ebit_normalizado(h: dict, n: int = 10, campo: str = "ebit") -> dict:
         return {"media": None, "n": 0, "anos": [], "negativos": 0}
     return {"media": sum(v for _, v in vals) / len(vals), "n": len(vals),
             "anos": [a for a, _ in vals], "negativos": sum(1 for _, v in vals if v < 0)}
+
+
+def tem_receita(h: dict) -> bool:
+    """O cache traz a receita (conta 3.01)? Caches gerados antes dessa versão não trazem."""
+    return any((d.get("receita") or 0) > 0 for d in (h.get("anos") or {}).values())
+
+
+def margem_normalizada(h: dict, n: int = 10, campo: str = "ebit") -> dict:
+    """Margem média (``campo`` / receita) dos últimos ``n`` anos com os dois dados.
+
+    Para empresa de ciclo, a margem média × a receita de hoje é melhor que a média do EBIT
+    em reais: o EBIT de 2012 não vale o mesmo que o de hoje (inflação + empresa maior), mas a
+    margem é um percentual e pode ser comparada entre anos. Cada ano pesa igual (o ciclo
+    inteiro conta, não só os anos de receita alta). Anos com receita zero/negativa ficam de fora.
+    """
+    vals = [(a, d[campo] / d["receita"]) for a, d in (h.get("anos") or {}).items()
+            if d.get(campo) is not None and (d.get("receita") or 0) > 0]
+    vals = vals[-n:]
+    if not vals:
+        return {"margem": None, "n": 0, "anos": [], "negativos": 0, "minima": None, "maxima": None}
+    ms = [m for _, m in vals]
+    return {"margem": sum(ms) / len(ms), "n": len(vals), "anos": [a for a, _ in vals],
+            "negativos": sum(1 for m in ms if m < 0), "minima": min(ms), "maxima": max(ms)}
+
+
+def receita_ultimo_ano(h: dict) -> tuple[int | None, float | None]:
+    """(ano, receita) do último balanço anual com receita positiva."""
+    for a, d in sorted((h.get("anos") or {}).items(), reverse=True):
+        if (d.get("receita") or 0) > 0:
+            return a, d["receita"]
+    return None, None
 
 
 def cobertura_juros(h: dict) -> list[dict]:
