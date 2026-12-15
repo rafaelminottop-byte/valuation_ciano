@@ -60,11 +60,10 @@ def buscar_ticker_eua(ticker: str) -> dict:
     if not ticker:
         raise ValueError("Informe um ticker (ex.: AAPL, MSFT, JPM).")
     tk = yf.Ticker(ticker)
-    fin = tk.financials
-    fluxo, serie = _linha_demonstrativo(fin, ["EBIT", "Operating Income"])
+    fluxo, serie, periodo = _fluxo_recente(tk, ["EBIT", "Operating Income"])
     base = "EBIT"
     if fluxo is None:  # sem linha de EBIT -> provável banco: usa o lucro líquido
-        fluxo, serie = _linha_demonstrativo(fin, ["Net Income"])
+        fluxo, serie, periodo = _fluxo_recente(tk, ["Net Income"])
         base = "Lucro"
     if fluxo is None or fluxo <= 0:
         raise ValueError(
@@ -85,7 +84,7 @@ def buscar_ticker_eua(ticker: str) -> dict:
     if base == "Lucro":
         lucro = fluxo
     else:
-        lucro, _ = _linha_demonstrativo(fin, ["Net Income"])
+        lucro, _, _ = _fluxo_recente(tk, ["Net Income"])
     lpa = (lucro / float(acoes)) if lucro is not None else None
     return {
         "ticker": ticker,
@@ -94,6 +93,7 @@ def buscar_ticker_eua(ticker: str) -> dict:
         "ebit_por_acao": fluxo / float(acoes),
         "lpa": lpa,
         "base_calculo": base,
+        "periodo_base": periodo,
         "fluxo_crescente": len(anos) >= 2 and serie[anos[-1]] > serie[anos[0]],
     }
 
@@ -111,14 +111,49 @@ def _linha_demonstrativo(fin, nomes):
     return None, {}
 
 
+def _linha_ttm(tk, nomes):
+    """Soma dos 4 últimos trimestres (TTM) da 1a linha encontrada, ou None.
+
+    O demonstrativo anual (tk.financials) pode estar até ~12 meses defasado: a empresa
+    fecha o ano fiscal e divulga 3 trimestres antes do próximo anual entrar no Yahoo.
+    Só usa o TTM se os 4 trimestres mais recentes estiverem completos (sem lacuna).
+    """
+    try:
+        q = tk.quarterly_financials
+    except Exception:
+        return None
+    if q is None or not isinstance(q, pd.DataFrame) or q.empty:
+        return None
+    for nome in nomes:
+        if nome in q.index:
+            s = q.loc[nome]
+            s = s[sorted(s.index, reverse=True)[:4]]  # 4 trimestres mais recentes
+            if len(s) == 4 and s.notna().all():
+                return float(s.sum())
+            return None
+    return None
+
+
+def _fluxo_recente(tk, nomes):
+    """(fluxo, série anual, período): TTM quando disponível; senão o último anual.
+
+    A série anual continua sendo usada no teste de 'fluxo crescente'.
+    """
+    anual, serie = _linha_demonstrativo(tk.financials, nomes)
+    ttm = _linha_ttm(tk, nomes)
+    if ttm is not None:
+        return ttm, serie, "TTM"
+    return anual, serie, (f"anual {max(serie)}" if serie else None)
+
+
 def _buscar_um(ticker: str, base_calculo: str) -> dict:
     """Busca no yfinance os dados brutos (estáveis) de um ticker. Preço à parte."""
     try:
         tk = yf.Ticker(ticker)
         if base_calculo == "Lucro":  # bancos: lucro líquido no lugar do EBIT
-            fluxo, serie = _linha_demonstrativo(tk.financials, ["Net Income"])
+            fluxo, serie, periodo = _fluxo_recente(tk, ["Net Income"])
         else:
-            fluxo, serie = _linha_demonstrativo(tk.financials, ["EBIT", "Operating Income"])
+            fluxo, serie, periodo = _fluxo_recente(tk, ["EBIT", "Operating Income"])
         fi = tk.fast_info
         preco = float(fi.last_price)
         acoes = getattr(fi, "shares", None)
@@ -135,6 +170,7 @@ def _buscar_um(ticker: str, base_calculo: str) -> dict:
         return {
             "preco": preco,
             "fluxo_total": fluxo,
+            "periodo_base": periodo,
             "acoes": float(acoes) if acoes else None,
             "div_liquida": float(divida) - float(caixa),
             "media_div_3a": media_div,
@@ -182,6 +218,7 @@ def _montar_registro(u: dict, bruto: dict) -> dict | None:
         "base_calculo": u.get("base_calculo", "EBIT"),
         "preco_atual": preco,
         "fluxo_total": fluxo,
+        "periodo_base": bruto.get("periodo_base"),
         "ebit_por_acao": fluxo_por_acao,
         "p_ebit": preco / fluxo_por_acao if fluxo_por_acao > 0 else None,
         "div_liq_ebit": div_liq_ebit,
