@@ -1125,8 +1125,7 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
             st.caption(f"🇺🇸 {nome} — Yahoo Finance · TMA em dólar de "
                        f"{PREMISSAS_EUA['tma']*100:.0f}% a.a. (a TMA da barra lateral vale só para a B3).")
 
-        if eua:
-            _bloco_valuation_projetado(emp, lpa, cenarios_uso["intermediario"], comuns)
+        _bloco_valuation_projetado(emp, lpa, cenarios_uso["intermediario"], comuns, eua)
 
         _render_estimado_realizado_empresa(emp["ticker"], eua)
 
@@ -5060,53 +5059,98 @@ def _crescimento_eua_cache(ticker: str) -> dict:
     return buscar_crescimento_eua(ticker)
 
 
-def _bloco_valuation_projetado(emp: dict, lpa, cenario_inter: dict, comuns: dict) -> None:
-    """Segundo formato (só EUA): mesmo motor, mas o crescimento da fase 1 vem do histórico e dos analistas."""
-    from valuation_crescimento import crescimento_analistas, montar_cenarios_crescimento
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _analistas_b3_cache(ticker: str) -> dict:
+    from valuation_crescimento import buscar_analistas_b3
 
-    st.markdown('<div class="ciano-label">Valuation com crescimento projetado</div>', unsafe_allow_html=True)
-    try:
-        cr = _crescimento_eua_cache(emp["ticker"])
-    except Exception as e:  # noqa: BLE001
-        st.caption(f"Sem dados de crescimento no Yahoo para {emp['ticker']}: {str(e)[:80]}")
-        return
-    base_ebit = emp.get("base", "EBIT") != "Lucro"
-    g_hist = cr["historico_ebit"] if base_ebit else cr["historico_lucro"]
-    g_an = crescimento_analistas(cr["analistas_ano_atual"], cr["analistas_prox_ano"])
+    return buscar_analistas_b3(ticker)
+
+
+def _bloco_valuation_projetado(emp: dict, lpa, cenario_inter: dict, comuns: dict, eua: bool) -> None:
+    """Segundo formato: mesmo motor, mas o crescimento da fase 1 vem do histórico e dos analistas.
+
+    EUA: histórico e analistas do Yahoo. B3: histórico da CVM e analistas do Yahoo (só com 5 ou mais)."""
+    from valuation_crescimento import (
+        MIN_ANALISTAS_BR, crescimento_analistas, crescimento_cvm, menor_crescimento,
+        montar_cenarios_crescimento,
+    )
+
     pct = lambda x: "—" if x is None else f"{x * 100:.0f}%".replace(".", ",")
-    st.markdown(
-        '<div style="font-size:0.93rem;color:#132244;line-height:1.6;">'
-        f'Receita (histórico anual): <b>{pct(cr["historico_receita"])}</b> ao ano · '
-        f'{"EBIT" if base_ebit else "Lucro"} (histórico anual): <b>{pct(g_hist)}</b> ao ano · '
-        f'Analistas, lucro por ação: <b>{pct(cr["analistas_ano_atual"])}</b> (ano atual) e '
-        f'<b>{pct(cr["analistas_prox_ano"])}</b> (próximo ano)</div>',
-        unsafe_allow_html=True)
+    financeira = emp.get("base", "EBIT") == "Lucro"
+    st.markdown('<div class="ciano-label">Valuation com crescimento projetado</div>', unsafe_allow_html=True)
+
+    if eua:
+        try:
+            cr = _crescimento_eua_cache(emp["ticker"])
+        except Exception as e:  # noqa: BLE001
+            st.caption(f"Sem dados de crescimento no Yahoo para {emp['ticker']}: {str(e)[:80]}")
+            return
+        g_hist = cr["historico_lucro"] if financeira else cr["historico_ebit"]
+        g_an = crescimento_analistas(cr["analistas_ano_atual"], cr["analistas_prox_ano"])
+        linha = (f'Receita (histórico anual): <b>{pct(cr["historico_receita"])}</b> ao ano · '
+                 f'{"Lucro" if financeira else "EBIT"} (histórico anual): <b>{pct(g_hist)}</b> ao ano · '
+                 f'Analistas, lucro por ação: <b>{pct(cr["analistas_ano_atual"])}</b> (ano atual) e '
+                 f'<b>{pct(cr["analistas_prox_ano"])}</b> (próximo ano)')
+        origem = ("do que a empresa entregou (histórico anual, curto: o Yahoo traz ~4 anos) e do que os "
+                  "analistas esperam (média dos próximos 2 anos)")
+    else:
+        import cvm_historico
+
+        anos = cvm_historico.historico(emp["ticker"]).get("anos", {})
+        g5, g10 = crescimento_cvm(anos, "ebit", 5), crescimento_cvm(anos, "ebit", 10)
+        r5, r10 = crescimento_cvm(anos, "receita", 5), crescimento_cvm(anos, "receita", 10)
+        # Banco: "receita" não mede o negócio. Nas demais, lucro que cresce sem a receita não costuma durar.
+        g_hist = menor_crescimento(g5, g10) if financeira else menor_crescimento(g5, g10, r5, r10)
+        an = _analistas_b3_cache(emp["ticker"])
+        g_an = crescimento_analistas(an["ano_atual"], an["prox_ano"])
+        nome = "Resultado antes dos impostos" if financeira else "EBIT"
+        linha = (f'{nome} (CVM): <b>{pct(g5)}</b> ao ano em 5 anos e <b>{pct(g10)}</b> em 10 anos · '
+                 + ("" if financeira else f'Receita (CVM): <b>{pct(r5)}</b> em 5 anos e <b>{pct(r10)}</b> em 10 anos · ')
+                 + f'Usado no Histórico: <b>{pct(g_hist)}</b> · '
+                 f'Analistas, lucro por ação: <b>{pct(an["ano_atual"])}</b> (ano atual) e '
+                 f'<b>{pct(an["prox_ano"])}</b> (próximo ano)'
+                 + (f' · {an["n"]} analistas' if an["n"] else ""))
+        fontes = f"do {nome.lower()}" if financeira else "do EBIT e da receita"
+        origem = (f"{fontes} publicados na CVM (o menor valor entre 5 e 10 anos, em reais nominais) e dos "
+                  f"analistas, só quando há {MIN_ANALISTAS_BR} ou mais")
+
+    st.markdown(f'<div style="font-size:0.93rem;color:#132244;line-height:1.6;">{linha}</div>',
+                unsafe_allow_html=True)
     with st.form(f"form_teto_{emp['ticker']}"):
         teto_pct = st.number_input("Teto de crescimento (% ao ano, fase 1)", min_value=5, max_value=100,
                                    value=30, step=5)
         st.form_submit_button("Recalcular")
     teto = teto_pct / 100.0
     if g_an is None:
-        _crescimento_eua_cache.clear()   # não guarda a falha: a próxima consulta tenta de novo
-        st.caption("⚠️ O Yahoo não entregou a projeção dos analistas nesta consulta; só o cenário Histórico é mostrado.")
+        if eua:
+            _crescimento_eua_cache.clear()   # não guarda a falha: a próxima consulta tenta de novo
+            st.caption("⚠️ O Yahoo não entregou a projeção dos analistas nesta consulta; "
+                       "só o cenário Histórico é mostrado.")
+        else:
+            _analistas_b3_cache.clear()
+            st.caption(f"⚠️ Sem projeção confiável de analistas (menos de {MIN_ANALISTAS_BR}, ou o Yahoo não "
+                       "entregou); só o cenário Histórico é mostrado.")
+    if g_hist is not None and g_hist < 0:
+        st.warning(f"O resultado histórico **encolheu** ({pct(g_hist)} ao ano). No cenário Histórico o "
+                   "crescimento entra como 0%, o que ainda é favorável à empresa.")
     cen = montar_cenarios_crescimento(g_hist, g_an, cenario_inter.get("crescimento_fase_2", 0.0), teto)
     if not cen:
-        st.caption("O Yahoo não trouxe crescimento (histórico nem de analistas) para esta empresa.")
+        st.caption("Sem dado de crescimento (histórico nem de analistas) para esta empresa.")
         return
     novos = dict(comuns, cenarios=cen)
     res_ebit = calcular_valuation_completo(
-        ticker=emp["ticker"], ebit_atual=emp["ebit_por_acao"], **{k: v for k, v in novos.items()},
+        ticker=emp["ticker"], ebit_atual=emp["ebit_por_acao"], **novos,
         conversao_ebit_lucro=conversao_por_base(emp.get("base", "EBIT")))
     res_lpa = (calcular_valuation_completo(
         ticker=emp["ticker"], ebit_atual=lpa, **novos, conversao_ebit_lucro=conversao_por_base("Lucro"))
         if lpa and lpa > 0 else None)
-    _render_resultado(emp["ticker"], emp["preco_atual"], res_ebit, res_lpa, moeda="US$",
+    _render_resultado(emp["ticker"], emp["preco_atual"], res_ebit, res_lpa, moeda="US$" if eua else "R$",
                       tem_lpa=res_lpa is not None, mostrar_tir=False, titulo="Crescimento projetado")
     st.caption(
-        "Mesmo motor e mesma TMA do método acima; só muda o crescimento dos primeiros anos, que vem do que a "
-        "empresa entregou (histórico anual, curto: o Yahoo traz ~4 anos) e do que os analistas esperam (média dos "
-        f"próximos 2 anos), limitado ao teto de {teto * 100:.0f}% ao ano. Crescimento alto por 5 anos seguidos "
-        "raramente se sustenta: leia como o cenário em que a projeção se confirma, não como o preço justo.")
+        "Mesmo motor e mesma TMA do método acima; só muda o crescimento dos primeiros anos, que vem "
+        f"{origem}, limitado ao teto de {teto * 100:.0f}% ao ano. Crescimento alto por 5 anos seguidos "
+        "raramente se sustenta, e em empresa de ciclo o histórico depende de onde começa e termina: leia como "
+        "o cenário em que a projeção se confirma, não como o preço justo.")
 
 
 def _bloco_crescimento_implicito(emp: dict, lpa, cenario: dict, tma: float, retorno_alvo: float,

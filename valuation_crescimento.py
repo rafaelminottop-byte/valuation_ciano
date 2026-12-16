@@ -36,3 +36,50 @@ def montar_cenarios_crescimento(g_historico: float | None, g_analistas: float | 
     if a is not None:
         out["analistas"] = a
     return {nome: {"crescimento_fase_1": g, "crescimento_fase_2": g_fase_2} for nome, g in out.items()}
+
+
+MIN_ANALISTAS_BR = 5  # abaixo disso a "expectativa do mercado" é pouco confiável
+
+
+def crescimento_cvm(anos: dict, campo: str, janela: int) -> float | None:
+    """Crescimento anual composto de `campo` nos últimos `janela` anos do histórico da CVM
+    ({ano: {campo: valor}}). None se faltar uma das pontas ou se alguma não for positiva."""
+    from mercado_eua import cagr_serie
+
+    serie = {int(a): v.get(campo) for a, v in (anos or {}).items() if v.get(campo) is not None}
+    if not serie:
+        return None
+    fim = max(serie)
+    ini = fim - janela
+    if ini not in serie:
+        return None
+    return cagr_serie({ini: serie[ini], fim: serie[fim]})
+
+
+def menor_crescimento(*valores: float | None) -> float | None:
+    """O mais conservador entre os valores que existirem."""
+    vals = [v for v in valores if v is not None]
+    return min(vals) if vals else None
+
+
+def buscar_analistas_b3(ticker: str, minimo: int = MIN_ANALISTAS_BR) -> dict:
+    """Crescimento do lucro por ação esperado pelos analistas para um papel da B3 (Yahoo).
+    Só devolve um ano se houver pelo menos `minimo` analistas."""
+    import yfinance as yf
+
+    out = {"ano_atual": None, "prox_ano": None, "n": None}
+    try:
+        t = yf.Ticker(ticker.strip().upper() + ".SA").earnings_estimate
+    except Exception:  # noqa: BLE001
+        return out
+    ns = []
+    for periodo, chave in (("0y", "ano_atual"), ("+1y", "prox_ano")):
+        try:
+            g, n = float(t.loc[periodo, "growth"]), int(t.loc[periodo, "numberOfAnalysts"])
+        except Exception:  # noqa: BLE001
+            continue
+        ns.append(n)
+        if g == g and n >= minimo:
+            out[chave] = g
+    out["n"] = max(ns) if ns else None
+    return out
