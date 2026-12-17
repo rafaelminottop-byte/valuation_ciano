@@ -82,3 +82,36 @@ class TestRankearEua(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_fator_cambio_mesma_moeda_ou_desconhecida():
+    from mercado_eua import fator_cambio
+
+    assert fator_cambio({"financialCurrency": "USD", "currency": "USD"}) == (1.0, None)
+    assert fator_cambio({}) == (1.0, None)
+
+
+def test_fator_cambio_converte_demonstrativo_em_real(monkeypatch):
+    import mercado_eua as m
+
+    class T:
+        def __init__(self, simbolo):
+            assert simbolo == "BRLUSD=X"
+            self.fast_info = type("F", (), {"last_price": 0.18})()
+
+    monkeypatch.setattr(m.yf, "Ticker", T)
+    assert m.fator_cambio({"financialCurrency": "BRL", "currency": "USD"}) == (0.18, "BRL")
+
+
+def test_fator_cambio_sem_cotacao_levanta(monkeypatch):
+    import pytest
+
+    import mercado_eua as m
+
+    class T:
+        def __init__(self, simbolo):
+            raise RuntimeError("fora do ar")
+
+    monkeypatch.setattr(m.yf, "Ticker", T)
+    with pytest.raises(ValueError):
+        m.fator_cambio({"financialCurrency": "BRL", "currency": "USD"})

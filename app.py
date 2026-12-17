@@ -975,6 +975,7 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
                         "base": d["base_calculo"],
                         "mercado": "EUA",
                         "nome": d.get("nome"),
+                        "moeda_demonstrativo": d.get("moeda_demonstrativo"),
                     }
                 except Exception as e:  # noqa: BLE001 - mostra o erro na UI
                     st.error(f"Não foi possível buscar {ticker}: {e}")
@@ -1124,6 +1125,9 @@ def _aba_empresa(tma, retorno_alvo, valores_cenarios, anos_fase_1, anos_fase_2) 
             nome = emp.get("nome") or emp["ticker"]
             st.caption(f"🇺🇸 {nome} — Yahoo Finance · TMA em dólar de "
                        f"{PREMISSAS_EUA['tma']*100:.0f}% a.a. (a TMA da barra lateral vale só para a B3).")
+            if emp.get("moeda_demonstrativo"):
+                st.caption(f"💱 O balanço desta empresa é em **{emp['moeda_demonstrativo']}** e a ação negocia em "
+                           "dólar: EBIT e lucro foram convertidos pela cotação de hoje (aproximação).")
 
         _bloco_valuation_projetado(emp, lpa, cenarios_uso["intermediario"], comuns, eua)
 

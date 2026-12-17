@@ -79,12 +79,15 @@ def buscar_ticker_eua(ticker: str) -> dict:
     if not preco or preco <= 0 or not acoes:
         raise ValueError(f"{ticker}: preço ou nº de ações indisponível no Yahoo Finance.")
     anos = sorted(serie)
+    fator, moeda_dem = fator_cambio(info)
+    fluxo = fluxo * fator
     # LPA (lucro líquido por ação) para as lentes reversas. Para banco o próprio
     # fluxo já é o lucro; senão, lê a linha de Net Income.
     if base == "Lucro":
-        lucro = fluxo
+        lucro = fluxo                     # já convertido para a moeda da ação
     else:
-        lucro, _, _ = _fluxo_recente(tk, ["Net Income"])
+        bruto, _, _ = _fluxo_recente(tk, ["Net Income"])
+        lucro = bruto * fator if bruto is not None else None
     lpa = (lucro / float(acoes)) if lucro is not None else None
     return {
         "ticker": ticker,
@@ -95,7 +98,37 @@ def buscar_ticker_eua(ticker: str) -> dict:
         "base_calculo": base,
         "periodo_base": periodo,
         "fluxo_crescente": len(anos) >= 2 and serie[anos[-1]] > serie[anos[0]],
+        "moeda_demonstrativo": moeda_dem,
+        "fator_cambio": fator,
     }
+
+
+_MOEDA_MENOR = {"GBp": ("GBP", 100.0), "ZAc": ("ZAR", 100.0), "ILA": ("ILS", 100.0)}
+
+
+def fator_cambio(info: dict) -> tuple[float, str | None]:
+    """(fator, moeda do demonstrativo) para levar o demonstrativo à moeda em que a ação negocia.
+
+    Muita ADR reporta em moeda local e negocia em dólar (Inter & Co: balanço em R$, ação em US$).
+    Sem converter, lucro em R$ por ação é comparado com preço em US$. Devolve (1.0, None) quando as
+    moedas coincidem ou não se sabe; levanta ValueError se precisar converter e não achar a cotação.
+    """
+    fin = (info or {}).get("financialCurrency")
+    cur = (info or {}).get("currency")
+    if not fin or not cur or fin == cur:
+        return 1.0, None
+    escala = 1.0
+    if cur in _MOEDA_MENOR:
+        cur, escala = _MOEDA_MENOR[cur]
+        if fin == cur:
+            return escala, fin
+    try:
+        taxa = float(yf.Ticker(f"{fin}{cur}=X").fast_info.last_price)
+    except Exception:  # noqa: BLE001
+        taxa = None
+    if not taxa or taxa <= 0:
+        raise ValueError(f"demonstrativo em {fin} e ação em {cur}, mas a cotação {fin}/{cur} não veio do Yahoo.")
+    return taxa * escala, fin
 
 
 def _linha_demonstrativo(fin, nomes):
@@ -163,14 +196,17 @@ def _buscar_um(ticker: str, base_calculo: str) -> dict:
             acoes = info.get("sharesOutstanding")
         if info is None:
             info = tk.info or {}
-        divida = info.get("totalDebt") or 0.0
-        caixa = info.get("totalCash") or 0.0
+        fator, moeda_dem = fator_cambio(info)
+        fluxo = fluxo * fator if fluxo is not None else None
+        divida = (info.get("totalDebt") or 0.0) * fator   # dívida e caixa vêm na moeda do demonstrativo
+        caixa = (info.get("totalCash") or 0.0) * fator
         media_div = _media_proventos_3anos(tk.dividends)
         anos = sorted(serie)
         return {
             "preco": preco,
             "fluxo_total": fluxo,
             "periodo_base": periodo,
+            "moeda_demonstrativo": moeda_dem,
             "acoes": float(acoes) if acoes else None,
             "div_liquida": float(divida) - float(caixa),
             "media_div_3a": media_div,
