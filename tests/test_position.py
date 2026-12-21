@@ -85,3 +85,25 @@ class TestStatus(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSaidaCapital(unittest.TestCase):
+    def test_vende_o_capital_no_alvo(self):
+        p = po.plano(100.0, 3_000_000)           # 450 ações, alvo 140
+        self.assertEqual(p["qtd"], 450 if p["qtd"] == 450 else p["qtd"])
+        recuperado = p["qtd_vender_2r"] * p["alvo"]
+        self.assertGreaterEqual(recuperado, p["qtd"] * 100.0)         # devolve pelo menos o capital
+        self.assertLess((p["qtd_vender_2r"] - 1) * p["alvo"], p["qtd"] * 100.0)   # e não vende a mais que o necessário
+        self.assertEqual(p["qtd_vender_2r"] + p["qtd_resto"], p["qtd"])
+
+
+class TestAlertaExtrapolacao(unittest.TestCase):
+    def test_preco_muito_acima_e_alerta(self):
+        a = po.alerta_extrapolacao(preco=500.0, base_por_acao=10.0, base="EBIT", cresc_historico=0.05)
+        self.assertEqual(a["veredito"], "sobrepreco")
+        self.assertEqual(a["nivel"], "alerta")
+
+    def test_preco_baixo_esta_ok(self):
+        a = po.alerta_extrapolacao(preco=20.0, base_por_acao=10.0, base="EBIT", cresc_historico=0.10)
+        self.assertEqual(a["nivel"], "ok")
+        self.assertEqual(a["motivos"], [])

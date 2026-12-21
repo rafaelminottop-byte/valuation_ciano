@@ -4157,11 +4157,12 @@ def _aba_position() -> None:
             f"**{escolhida}: plano da operação**\n\n"
             f"1. **Entrada** na ordem acima de **{num(a['entrada'], 2)}**; stop em **{num(pl['stop'], 2)}** "
             f"(20% abaixo). Comprar {num(pl['qtd'])} ações, cerca de R$ {num(pl['valor'])}, arriscando R$ {num(pl['risco_rs'])}.\n"
-            f"2. **+1 nível ({num(pl['um_r'], 2)}):** o stop sobe para a entrada (zero a zero).\n"
-            f"3. **Em {num(pl['trava'], 2)} (80% do alvo):** o stop sobe para {num(pl['um_r'], 2)}.\n"
-            f"4. **Alvo 2:1 ({num(pl['alvo'], 2)}):** vende 1/3 da posição.\n"
-            f"5. **O restante** sai quando o semanal fechar abaixo da média de 20 semanas "
-            f"(hoje em {num(a['mm20'], 2)}).")
+            f"2. **O stop não se mexe** até o alvo: fica em {num(pl['stop'], 2)}, sem zero a zero e sem trava.\n"
+            f"3. **Alvo 2:1 ({num(pl['alvo'], 2)}):** vende {num(pl['qtd_vender_2r'])} ações, o suficiente para "
+            f"recuperar o capital investido, e devolve esse dinheiro para a renda fixa. "
+            f"Ficam {num(pl['qtd_resto'])} ações, que são só o lucro.\n"
+            f"4. **O que sobra** não sai por média móvel. Só sai se a empresa deixar de ser boa "
+            f"ou se o valuation ficar insustentável (como na Magalu), por decisão sua.")
     else:
         st.info("Nenhuma ação com a compra autorizada nesta semana.")
     perto = ok[ok["status"].str.startswith("Perto")]
@@ -4183,6 +4184,46 @@ def _aba_position() -> None:
         if sem_dados:
             st.caption("Sem dados suficientes no Yahoo: " + ", ".join(sem_dados))
 
+    with st.expander("Já tenho a ação: o valuation ainda sustenta o preço?"):
+        st.caption("Para o que sobra da posição depois do alvo. O resíduo só sai se a empresa deixar de ser boa "
+                   "ou se o valuation ficar insustentável; aqui o app avisa quando o preço extrapola o valuation.")
+        tk_a = st.text_input("Ticker (B3)", value="", key="pos_alerta_tk").strip().upper()
+        if tk_a:
+            try:
+                from fundamentus_scraper import baixar_tabela_fundamentus, buscar_dados_ticker
+
+                df_f = baixar_tabela_fundamentus()
+                d = buscar_dados_ticker(tk_a, df=df_f)
+                lin = df_f[df_f["ticker"].str.upper() == tk_a]
+                p_l = pd.to_numeric(lin["p_l"], errors="coerce").iloc[0] if not lin.empty else None
+                base_a = d.get("base_calculo", "EBIT")
+                if base_a == "Lucro":
+                    fluxo_a = (d["preco_atual"] / p_l) if (p_l and p_l > 0) else None
+                else:
+                    fluxo_a = d["ebit_atual"] / d["acoes_em_circulacao"]
+                hist_a = (float(pd.to_numeric(lin["cresc_receita_5a"], errors="coerce").iloc[0])
+                          if not lin.empty and "cresc_receita_5a" in lin else None)
+                hist_a = None if hist_a is None or hist_a != hist_a else hist_a
+                if not fluxo_a or fluxo_a <= 0:
+                    st.info(f"{tk_a}: sem EBIT/lucro positivo para avaliar.")
+                else:
+                    al = position.alerta_extrapolacao(d["preco_atual"], fluxo_a, base_a, hist_a)
+                    mn, mx = al["faixa"]
+                    resumo = (f"**{tk_a}** a R$ {num(d['preco_atual'], 2)} · faixa do valuation "
+                              f"R$ {num(mn, 2)} a R$ {num(mx, 2)} (pessimista a otimista)")
+                    if al["nivel"] == "alerta":
+                        st.error("⚠️ **O valuation está sendo extrapolado.** " + resumo + ". "
+                                 + "; ".join(al["motivos"]).capitalize() + ". Vale reavaliar o resíduo.")
+                    elif al["nivel"] == "atencao":
+                        st.warning("🟡 **Atenção.** " + resumo + ". " + "; ".join(al["motivos"]).capitalize() + ".")
+                    else:
+                        st.success("🟢 **Valuation ainda sustenta o preço.** " + resumo + ".")
+                    st.caption("Premissas padrão do modelo Ciano (TMA 14%, cenários 5/10/15% na fase 1). "
+                               "O crescimento histórico é o da receita em 5 anos (Fundamentus). Não substitui o "
+                               "julgamento sobre a qualidade da empresa.")
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Não consegui avaliar {tk_a}: {str(e)[:100]}")
+
     with st.expander("As regras e o que o estudo mostrou"):
         st.markdown(
             "- **Estocástico lento (8)**, uma linha, no **mensal**: até 65 autoriza a compra.\n"
@@ -4192,7 +4233,9 @@ def _aba_position() -> None:
             "- **Entrada:** ordem stop um tick acima da máxima do candle de sinal.\n"
             "- **Stop:** no último fundo semanal; se estiver a mais de 20% da entrada, a operação fica fora. "
             "Senão o stop vai para 20% e o alvo para 40%.\n"
-            "- **Tamanho:** valor em risco ÷ distância do stop (padrão 0,30% do patrimônio, teto de 5%).\n\n"
+            "- **Tamanho:** valor em risco ÷ distância do stop (padrão 0,30% do patrimônio, teto de 5%).\n"
+            "- **Saída:** stop fixo até o alvo (sem zero a zero). No 2:1 vende o capital investido e devolve para a "
+            "renda fixa; o lucro que sobra fica até a empresa deixar de ser boa ou o valuation ficar insustentável.\n\n"
             "**O reteste de dez/2026 com estas regras** (documento do Plínio): no Brasil o método ficou perto ou "
             "abaixo do CDI, e o resultado seguiu o mercado. O stop foi acionado em cerca de 45% das operações, acima "
             "dos 35% esperados. Use como triagem para olhar o gráfico, não como sinal automático.")

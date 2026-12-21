@@ -12,8 +12,10 @@ Regras (confirmadas por Rafael em dez/2026, ver backtest em E:\\Projetos\\mograb
   4. Entrada: ordem stop 1 tick acima da máxima do candle de sinal, válida na semana seguinte.
   5. Stop técnico = mínima do último fundo semanal (pivô de 3 semanas). Se ficar a mais de 20%
      da entrada, a operação está fora; senão o stop vai para 20% e o alvo (2R) para 40%.
-  6. Gestão: +1R leva o stop para a entrada; em 1,6R o stop sobe para +1R; no 2R vende 1/3
-     e o resto sai quando o semanal fecha abaixo da MM20.
+  6. Gestão (regra simples, decidida por Rafael em 21/12/2026): stop fixo em 20% até o alvo; no 2R
+     vende só o capital investido (volta para a renda fixa) e o lucro que sobra fica na carteira.
+     O resíduo só sai se a empresa deixar de ser boa ou se o valuation ficar insustentável (caso
+     Magalu), por decisão e não por média móvel. Sem zero a zero e sem trava em 1,6R.
   7. Tamanho: valor em risco ÷ distância até o stop (padrão 0,30% do patrimônio, teto 5%).
 
 É triagem, não recomendação: o reteste dessas regras não bateu o CDI no Brasil.
@@ -33,7 +35,7 @@ PERTO_MM200 = 0.012       # até 1,2% da MM200 só vale com padrão de candle
 STOP_MAX = 0.20
 STOP_MIN = 0.01
 ALVO_R = 2.0
-TRAVA_80 = 0.8            # em 80% do alvo (1,6R) o stop sobe para +1R
+TRAVA_80 = 0.8            # (não usada na regra atual; mantida para o histórico dos testes)
 TICK = 0.01
 RISCO_PADRAO = 0.003
 TETO_PADRAO = 0.05
@@ -145,7 +147,10 @@ def plano(entrada: float, patrimonio: float, risco: float = RISCO_PADRAO, teto: 
     r = entrada - stop
     valor = min(patrimonio * risco / STOP_MAX, patrimonio * teto)
     qtd = int(valor // entrada // LOTE * LOTE)
-    return {"stop": stop, "r": r, "um_r": entrada + r, "trava": entrada + TRAVA_80 * ALVO_R * r,
+    alvo = entrada + ALVO_R * r
+    vender_2r = int(-(-qtd * entrada // alvo))      # ações que devolvem o capital investido no alvo (arredonda para cima)
+    return {"qtd_vender_2r": vender_2r, "qtd_resto": qtd - vender_2r,
+            "stop": stop, "r": r, "um_r": entrada + r, "trava": entrada + TRAVA_80 * ALVO_R * r,
             "alvo": entrada + ALVO_R * r, "valor": qtd * entrada, "qtd": qtd,
             "risco_rs": qtd * r, "peso": qtd * entrada / patrimonio if patrimonio else 0.0}
 
@@ -201,3 +206,38 @@ def triagem(precos: dict[str, pd.DataFrame], tickers: list[str]) -> tuple[pd.Dat
         a["ticker"], a["status"] = tk, status(a)
         linhas.append(a)
     return pd.DataFrame(linhas), sem_dados
+
+
+def alerta_extrapolacao(preco: float, base_por_acao: float, base: str = "EBIT",
+                        cresc_historico: float | None = None) -> dict:
+    """O valuation ainda sustenta o preço? Sinais para quem segura o resíduo da posição.
+
+    Usa as premissas e os cenários padrão do motor Ciano e olha dois sinais:
+      1. sobrepreço: o preço está acima do cenário otimista;
+      2. extrapolação: o crescimento que o preço exige (fase 1) passa o histórico da receita em mais de 3 pontos
+         (ou não existe crescimento possível que justifique o preço).
+    Devolve {'nivel': 'ok'|'atencao'|'alerta', 'faixa', 'veredito', 'g_implicito', 'leitura', 'motivos'}.
+    """
+    from lentes import crescimento_fase1_implicito, leitura_crescimento
+    from valuation_engine import (CENARIOS_PADRAO, PREMISSAS_PADRAO, calcular_valuation_completo,
+                                  conversao_por_base)
+
+    conv = conversao_por_base(base)
+    res = calcular_valuation_completo(ticker="_", ebit_atual=base_por_acao, acoes_em_circulacao=1.0,
+                                      preco_atual=preco, conversao_ebit_lucro=conv)
+    g_imp = crescimento_fase1_implicito(preco, base_por_acao, PREMISSAS_PADRAO["tma"],
+                                        CENARIOS_PADRAO["intermediario"]["crescimento_fase_2"],
+                                        conversao_ebit_lucro=conv)
+    leitura = leitura_crescimento(g_imp, cresc_historico)
+    motivos = []
+    if res["veredito"] == "sobrepreco":
+        motivos.append("o preço está acima do cenário otimista do valuation")
+    if g_imp is None:
+        motivos.append("nenhum crescimento razoável justifica o preço de hoje")
+    elif leitura == "acima":
+        motivos.append(f"o preço exige crescer {g_imp * 100:.0f}% ao ano, acima do histórico "
+                       f"({cresc_historico * 100:.0f}% ao ano)")
+    nivel = "alerta" if (res["veredito"] == "sobrepreco" and (g_imp is None or leitura == "acima")) else (
+        "atencao" if motivos else "ok")
+    return {"nivel": nivel, "faixa": res["faixa_valuation"], "veredito": res["veredito"],
+            "g_implicito": g_imp, "leitura": leitura, "motivos": motivos}
