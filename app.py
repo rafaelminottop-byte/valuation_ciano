@@ -4201,9 +4201,12 @@ def _aba_position() -> None:
                     fluxo_a = (d["preco_atual"] / p_l) if (p_l and p_l > 0) else None
                 else:
                     fluxo_a = d["ebit_atual"] / d["acoes_em_circulacao"]
-                hist_a = (float(pd.to_numeric(lin["cresc_receita_5a"], errors="coerce").iloc[0])
-                          if not lin.empty and "cresc_receita_5a" in lin else None)
-                hist_a = None if hist_a is None or hist_a != hist_a else hist_a
+                import cvm_historico
+                from valuation_crescimento import crescimento_cvm, menor_crescimento
+
+                anos_a = cvm_historico.historico(tk_a).get("anos", {})
+                campo_a = "ebit" if base_a == "Lucro" else "receita"   # banco: resultado antes dos impostos
+                hist_a = menor_crescimento(crescimento_cvm(anos_a, campo_a, 5), crescimento_cvm(anos_a, campo_a, 10))
                 if not fluxo_a or fluxo_a <= 0:
                     st.info(f"{tk_a}: sem EBIT/lucro positivo para avaliar.")
                 else:
@@ -4219,7 +4222,7 @@ def _aba_position() -> None:
                     else:
                         st.success("🟢 **Valuation ainda sustenta o preço.** " + resumo + ".")
                     st.caption("Premissas padrão do modelo Ciano (TMA 14%, cenários 5/10/15% na fase 1). "
-                               "O crescimento histórico é o da receita em 5 anos (Fundamentus). Não substitui o "
+                               "O crescimento histórico é o da receita na CVM (o menor entre 5 e 10 anos; banco usa o resultado antes dos impostos). Não substitui o "
                                "julgamento sobre a qualidade da empresa.")
             except Exception as e:  # noqa: BLE001
                 st.error(f"Não consegui avaliar {tk_a}: {str(e)[:100]}")
